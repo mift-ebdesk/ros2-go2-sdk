@@ -82,6 +82,8 @@ class Go2NodeFactory:
             DeclareLaunchArgument('map', default_value=default_map),
             DeclareLaunchArgument('camera', default_value='true'),
             DeclareLaunchArgument('mqtt', default_value='false'),
+            DeclareLaunchArgument('elrs', default_value='false', description='Enable CRSF ELRS receiver input'),
+            DeclareLaunchArgument('elrs_device', default_value='/dev/ttyTHS1'),
             DeclareLaunchArgument('enable_keepout', default_value='true'),
             DeclareLaunchArgument('enable_passable', default_value='true'),
             DeclareLaunchArgument('enable_guidance', default_value='true'),
@@ -108,6 +110,8 @@ class Go2NodeFactory:
                     'camera': LaunchConfiguration('camera'),
                     'platform': LaunchConfiguration('platform'),
                     'mqtt': LaunchConfiguration('mqtt'),
+                    'elrs': LaunchConfiguration('elrs'),
+                    'elrs_device': LaunchConfiguration('elrs_device'),
                 }.items(),
             ),
         ]

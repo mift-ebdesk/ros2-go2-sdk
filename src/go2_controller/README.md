@@ -57,6 +57,8 @@ buttons[2]  // X → Hello
 buttons[1]  // B → Content
 ```
 
+Velocity from teleop is routed through `cmd_vel_joy_raw`; the bridge forwards it to the `/cmd_vel_joy` mux input only while joystick mode is enabled. The mux output is the only velocity command path to the robot, so enabled ELRS can take priority without the joystick bypassing arbitration.
+
 ---
 
 ## Mode D

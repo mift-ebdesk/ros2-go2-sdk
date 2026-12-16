@@ -25,6 +25,7 @@ private:
     rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr cmd_vel_sub_;
     rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr joy_cmd_sub_;
     rclcpp::Subscription<sensor_msgs::msg::Joy>::SharedPtr joy_sub_;
+    rclcpp::Publisher<geometry_msgs::msg::Twist>::SharedPtr joy_mux_pub_;
     rclcpp::TimerBase::SharedPtr balance_stand_timer_;
     std::vector<int> prev_buttons_;
     rclcpp::Time last_mode_change_time_;

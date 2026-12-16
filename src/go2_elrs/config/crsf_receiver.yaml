@@ -1,0 +1,32 @@
+/**:
+  ros__parameters:
+    device: /dev/ttyTHS1
+    baud_rate: 420000
+    output_topic: /cmd_vel_elrs
+    publish_rate_hz: 50.0
+    frame_timeout_sec: 0.25
+
+    # CRSF channels are one-based; default transmitter calibration is approximate.
+    roll_channel: 1
+    pitch_channel: 2
+    yaw_channel: 3
+    translation_speed_channel: 4
+    yaw_speed_channel: 5
+    enable_channel: 6
+
+    channel_min: 172
+    channel_center: 992
+    channel_max: 1811
+    pot_min: 172
+    pot_max: 1811
+    enable_high_threshold: 1500
+    deadband: 0.05
+
+    minimum_translation_speed: 0.0
+    maximum_translation_speed: 0.8
+    minimum_yaw_speed: 0.0
+    maximum_yaw_speed: 1.0
+
+    invert_roll: false
+    invert_pitch: false
+    invert_yaw: false

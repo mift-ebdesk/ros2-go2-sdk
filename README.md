@@ -112,6 +112,9 @@ ros2 launch go2_bringup go2_navigation.launch.py map:=$(ros2 pkg prefix go2_navi
 
 # Remote teleop only (no lidar pipeline)
 ros2 launch go2_bringup go2_remote.launch.py
+
+# Remote teleop with ELRS CRSF receiver enabled
+ros2 launch go2_bringup go2_remote.launch.py elrs:=true elrs_device:=/dev/ttyTHS1
 ```
 
 ### Launch Arguments
@@ -123,6 +126,8 @@ All launch files accept these args:
 | `platform` | `jetson` | `jetson`, `pc` | Selects CycloneDDS XML, gstreamer config, and enables/disables RViz |
 | `camera` | `true` | `true`, `false` | Enable/disable front camera gstreamer node |
 | `mqtt` | `false` | `true`, `false` | When true, disables joy_node and teleop (use MQTT bridge instead) |
+| `elrs` | `false` | `true`, `false` | Enable the CRSF UART receiver node |
+| `elrs_device` | `/dev/ttyTHS1` | Linux UART path | Receiver serial device |
 
 `go2_navigation.launch.py` additionally accepts:
 
@@ -179,7 +184,7 @@ C++ nodes and utilities. OOP class-based design.
 **`go2_driver_node`** — Single composition root containing:
 - `Go2TfBroadcaster` — Subscribes `/utlidar/robot_odom`, broadcasts TF `odom->base_link`
 - `Go2JointState` — Subscribes `/lf/lowstate`, publishes `/joint_states`
-- `Go2CmdVelBridge` — Subscribes `/cmd_vel_out` + `/joy`, calls sport API
+- `Go2CmdVelBridge` — Subscribes `/cmd_vel_out` + `/joy`; mux output is its sole velocity input
 - `Go2SportClient` — Sport API request builder (Move, StandUp, StandDown, StopMove, etc.)
 
 **`go2_gstreamer`** — Front camera node. Single executable, dual platform:
@@ -192,8 +197,27 @@ C++ nodes and utilities. OOP class-based design.
 |---|---|
 | `gstreamer_jetson.yaml` / `gstreamer_pc.yaml` | Camera params per platform |
 | `cyclonedds_jetson.xml` / `cyclonedds_pc.xml` | CycloneDDS network config per platform |
-| `twist_mux.yaml` | Teleop + Nav2 velocity muxing (Nav2 priority=10 > joystick=5) |
+| `twist_mux.yaml` | ELRS (30) > enabled joystick (20) > Nav2 (10) velocity arbitration |
 | `joystick.yaml` | Joy node device config |
+
+### ELRS CRSF Remote
+
+The optional `go2_elrs` C++ node reads CRSF RC-channel frames from UART1 at 420000 baud and publishes a dedicated Twist input. It is included in the remote, full bringup, and navigation launch paths only when `elrs:=true`.
+
+| Receiver channel | Function |
+|---|---|
+| CH1 | Lateral velocity (`Twist.linear.y`) |
+| CH2 | Forward/backward velocity (`Twist.linear.x`) |
+| CH3 | Yaw rate (`Twist.angular.z`) |
+| CH4 | Translation speed cap potentiometer |
+| CH5 | Yaw speed cap potentiometer |
+| CH6 | Three-position enable switch; **high enables**, low/middle disable |
+
+The defaults in `src/go2_elrs/config/crsf_receiver.yaml` assume CRSF channel values of 172/992/1811 for minimum/center/maximum and pot endpoints 172/1811. These are starting values, not a substitute for checking the transmitter's actual endpoints and axis directions. Adjust calibration, inversion, deadband, and speed limits there. CH4/CH5 map linearly from configured minimum to maximum speed caps. The translation speed cap bounds the combined planar velocity magnitude.
+
+Only valid channel frames younger than `frame_timeout_sec` are accepted. With CH6 not high, invalid/stale data, or UART loss, the node sends a zero transition and stops refreshing its mux input; after the mux timeout, lower-priority joystick/navigation inputs can resume. Therefore this is source failover, not an emergency stop that blocks every other source. ELRS is highest priority while active; the existing Start/Select joystick enable toggle is retained, and joystick velocity is gated into the mux rather than sent directly to the robot.
+
+Jetson UART device-tree/pin configuration and 3.3 V UART wiring must be verified for the target carrier. Ensure the user running ROS can access the device (commonly via the `dialout` group), and do not connect 5 V UART signals directly. Test channel directions, speed limits, CH6 positions, stale-frame behavior, and mux failover with the robot safely restrained before enabling motion.
 
 ### go2_navigation
 
@@ -249,8 +273,10 @@ Git submodule. Aggregates partial scans from `/utlidar/cloud_deskewed` into full
 
 | Topic | Description |
 |---|---|
-| `/cmd_vel_joy` | teleop_twist_joy output |
-| `/cmd_vel` | Nav2 velocity_smoother output |
+| `/cmd_vel_joy_raw` | teleop_twist_joy output before Start/Select gating |
+| `/cmd_vel_joy` | enabled joystick input to twist_mux |
+| `/cmd_vel_elrs` | ELRS CRSF receiver input to twist_mux |
+| `/cmd_vel_nav` | Nav2 collision-monitor velocity input |
 | `/cmd_vel_out` | twist_mux merged output → Go2CmdVelBridge input |
 | `/scan` | pointcloud_to_laserscan output → Nav2/SLAM input |
 
@@ -259,9 +285,9 @@ Git submodule. Aggregates partial scans from `/utlidar/cloud_deskewed` into full
 ## Velocity Flow
 
 ```
-Nav2 planner ──► /cmd_vel (priority 10) ──┐
-                                           ├─► twist_mux ──► /cmd_vel_out ──► Go2CmdVelBridge ──► Robot
-Joystick ──► /cmd_vel_joy (priority 5) ───┘
+ELRS CH6 high ─► /cmd_vel_elrs (priority 30) ─┐
+Enabled joystick ─► /cmd_vel_joy (priority 20) ├─► twist_mux ─► /cmd_vel_out ─► Go2CmdVelBridge ─► Robot
+Nav2 ────────────► /cmd_vel_nav (priority 10) ─┘
 ```
 
 ---

@@ -11,6 +11,7 @@ class Go2LaunchConfig:
     def __init__(self):
         dirs = {
             'controller': get_package_share_directory('go2_controller'),
+            'elrs': get_package_share_directory('go2_elrs'),
             'description': get_package_share_directory('go2_description'),
             'aggregator': get_package_share_directory('pointcloud2_aggregator'),
             'navigation': get_package_share_directory('go2_navigation'),
@@ -20,6 +21,7 @@ class Go2LaunchConfig:
             'gstreamer_pc': os.path.join(dirs['controller'], 'config', 'gstreamer_pc.yaml'),
             'joystick': os.path.join(dirs['controller'], 'config', 'joystick.yaml'),
             'twist_mux': os.path.join(dirs['controller'], 'config', 'twist_mux.yaml'),
+            'elrs': os.path.join(dirs['elrs'], 'config', 'crsf_receiver.yaml'),
             'cyclonedds_pc': os.path.join(dirs['controller'], 'config', 'cyclonedds_pc.xml'),
             'cyclonedds_jetson': os.path.join(dirs['controller'], 'config', 'cyclonedds_jetson.xml'),
             'urdf': os.path.join(dirs['description'], 'urdf', 'go2.urdf'),
@@ -37,6 +39,8 @@ class Go2NodeFactory:
         return [
             DeclareLaunchArgument('camera', default_value='true'),
             DeclareLaunchArgument('mqtt', default_value='false'),
+            DeclareLaunchArgument('elrs', default_value='false', description='Enable CRSF ELRS receiver input'),
+            DeclareLaunchArgument('elrs_device', default_value='/dev/ttyTHS1'),
             DeclareLaunchArgument('platform', default_value='jetson'),
 
         ]
@@ -122,13 +126,23 @@ class Go2NodeFactory:
                 executable='teleop_node',
                 name='go2_teleop_node',
                 parameters=[self.config.configs['twist_mux']],
-                remappings=[('cmd_vel', 'cmd_vel_joy')],  
+                remappings=[('cmd_vel', 'cmd_vel_joy_raw')],
                 condition=UnlessCondition(LaunchConfiguration('mqtt')),
             ),
             Node(
                 package='twist_mux',
                 executable='twist_mux',
                 parameters=[self.config.configs['twist_mux']],
+            ),
+            Node(
+                package='go2_elrs',
+                executable='crsf_receiver_node',
+                name='crsf_receiver_node',
+                output='screen',
+                parameters=[self.config.configs['elrs'], {
+                    'device': LaunchConfiguration('elrs_device'),
+                }],
+                condition=IfCondition(LaunchConfiguration('elrs')),
             ),
         ]
 

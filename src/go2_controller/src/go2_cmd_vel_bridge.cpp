@@ -24,10 +24,11 @@ Go2CmdVelBridge::Go2CmdVelBridge(rclcpp::Node * node)
         });
 
     joy_cmd_sub_ = node_->create_subscription<geometry_msgs::msg::Twist>(
-        "/cmd_vel_joy", 10,
+        "/cmd_vel_joy_raw", 10,
         [this](const geometry_msgs::msg::Twist::SharedPtr msg) {
             JoyCmdCallback(msg);
         });
+    joy_mux_pub_ = node_->create_publisher<geometry_msgs::msg::Twist>("/cmd_vel_joy", 10);
 
     joy_sub_ = node_->create_subscription<sensor_msgs::msg::Joy>(
         "/joy", 10,
@@ -40,23 +41,19 @@ Go2CmdVelBridge::Go2CmdVelBridge(rclcpp::Node * node)
 
 void Go2CmdVelBridge::SendZeroVelocity()
 {
-    unitree_api::msg::Request req;
-    sport_client_.Move(req, 0.0f, 0.0f, 0.0f);
+    joy_mux_pub_->publish(geometry_msgs::msg::Twist{});
 }
 
 void Go2CmdVelBridge::CmdVelCallback(const geometry_msgs::msg::Twist::SharedPtr msg)
 {
-    if (!joy_enabled_) {
-        unitree_api::msg::Request req;
-        sport_client_.Move(req, msg->linear.x, msg->linear.y, msg->angular.z);
-    }
+    unitree_api::msg::Request req;
+    sport_client_.Move(req, msg->linear.x, msg->linear.y, msg->angular.z);
 }
 
 void Go2CmdVelBridge::JoyCmdCallback(const geometry_msgs::msg::Twist::SharedPtr msg)
 {
     if (joy_enabled_) {
-        unitree_api::msg::Request req;
-        sport_client_.Move(req, msg->linear.x, msg->linear.y, msg->angular.z);
+        joy_mux_pub_->publish(*msg);
     }
 }
 
