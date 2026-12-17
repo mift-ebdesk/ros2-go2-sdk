@@ -11,6 +11,9 @@
   <exec_depend>go2_elrs</exec_depend>
   <depend>go2_description</depend>
   <depend>go2_navigation</depend>
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
   <exec_depend>robot_state_publisher</exec_depend>
   <exec_depend>pointcloud_to_laserscan</exec_depend>
   <exec_depend>pointcloud2_aggregator</exec_depend>

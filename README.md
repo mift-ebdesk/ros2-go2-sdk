@@ -116,6 +116,9 @@ ros2 launch go2_bringup go2_remote.launch.py
 
 # Remote teleop with ELRS CRSF receiver enabled
 ros2 launch go2_bringup go2_remote.launch.py elrs:=true elrs_device:=/dev/ttyTHS1
+
+# ELRS receiver only (bringup package launch)
+ros2 launch go2_bringup go2_elrs.launch.py device:=/dev/ttyTHS1
 ```
 
 ### Launch Arguments
@@ -131,6 +134,8 @@ The primary bringup launch files share these arguments unless noted otherwise:
 | `elrs_device` | `/dev/ttyTHS1` | Linux UART path | Receiver serial device; supported by remote, full bringup, and navigation launches |
 
 `go2_mapping.launch.py` does not expose or forward `elrs` or `elrs_device`.
+
+`go2_elrs.launch.py` starts only the CRSF receiver node and accepts `device` and `config` arguments.
 
 `go2_navigation.launch.py` additionally accepts:
 
@@ -205,7 +210,7 @@ C++ nodes and utilities. OOP class-based design.
 
 ### ELRS CRSF Remote
 
-The optional `go2_elrs` C++ node reads CRSF RC-channel frames from UART1 at 420000 baud and publishes a dedicated Twist input. It is included in the remote, full bringup, and navigation launch paths only when `elrs:=true`.
+The optional `go2_elrs` C++ node reads CRSF RC-channel frames from UART1 at 420000 baud and publishes a dedicated Twist input. It can be started by itself with `go2_bringup go2_elrs.launch.py`, or included in the remote, full bringup, and navigation launch paths when `elrs:=true`. Launch files are collected in `go2_bringup`; the `go2_elrs` package provides the receiver executable and configuration.
 
 | Receiver channel | Function |
 |---|---|
