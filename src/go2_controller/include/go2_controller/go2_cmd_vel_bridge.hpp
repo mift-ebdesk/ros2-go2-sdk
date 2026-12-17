@@ -5,6 +5,7 @@
 #include <std_msgs/msg/empty.hpp>
 #include <unitree_api/msg/request.hpp>
 #include "go2_controller/go2_sport_client.hpp"
+#include "go2_controller/posture_command_guard.hpp"
 #include <vector>
 
 namespace go2_controller
@@ -20,7 +21,7 @@ private:
     void JoyCmdCallback(const geometry_msgs::msg::Twist::SharedPtr msg);
     void JoyCallback(const sensor_msgs::msg::Joy::SharedPtr msg);
     void SendZeroVelocity();
-    bool ConsumeModeCommandCooldown();
+    bool ConsumeGeneralActionCooldown();
     void HandleStandUp();
     void HandleStandDown();
     void HandleHello();
@@ -36,7 +37,8 @@ private:
     rclcpp::Publisher<geometry_msgs::msg::Twist>::SharedPtr joy_mux_pub_;
     rclcpp::TimerBase::SharedPtr balance_stand_timer_;
     std::vector<int> prev_buttons_;
-    rclcpp::Time last_mode_change_time_;
+    rclcpp::Time last_general_action_time_;
+    PostureCommandGuard posture_command_guard_;
     bool joy_enabled_;
 };
 

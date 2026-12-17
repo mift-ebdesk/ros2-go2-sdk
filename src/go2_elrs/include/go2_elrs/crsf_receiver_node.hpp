@@ -48,8 +48,8 @@ private:
   int channel_center_{992};
   int channel_max_{1811};
   int enable_high_threshold_{1500};
-  int action_pressed_threshold_{1700};
-  int action_released_threshold_{1300};
+  int action_pressed_threshold_{400};
+  int action_released_threshold_{1500};
   int action_debounce_frames_{3};
   int pot_min_{172};
   int pot_max_{1811};

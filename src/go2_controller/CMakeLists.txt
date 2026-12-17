@@ -55,6 +55,12 @@ target_include_directories(go2_gstreamer PUBLIC
 ament_target_dependencies(go2_gstreamer rclcpp sensor_msgs)
 target_link_libraries(go2_gstreamer ${OpenCV_LIBS})
 
+if(BUILD_TESTING)
+  find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(test_posture_command_guard test/test_posture_command_guard.cpp)
+  target_include_directories(test_posture_command_guard PRIVATE include)
+endif()
+
 install(TARGETS go2_driver_node go2_sport_client go2_gstreamer
   ARCHIVE DESTINATION lib
   LIBRARY DESTINATION lib

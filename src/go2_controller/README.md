@@ -131,7 +131,7 @@ buttons[1]  // A → StandDown
 | Enable joystick | Start (button 7) | R2 (button 7) |
 | Disable joystick | Select (button 6) | L2 (button 6) |
 
-The ELRS receiver can also publish one-shot `/elrs/stand_up` and `/elrs/stand_down` events from its configured CH7 and CH8 momentary buttons. This driver subscribes to those events and routes them through the same `Go2SportClient` StandUp/StandDown commands and shared two-second action cooldown used by the joystick. ELRS events are accepted by the receiver only with fresh frames and CH5 high; a stable button release is required before arming or re-arming.
+The ELRS receiver can also publish one-shot `/elrs/stand_up` and `/elrs/stand_down` events from active-low CH7 and CH8 momentary buttons. Defaults use raw CRSF press/release thresholds of 400/1500, with debounce, fresh-frame and CH5-high gating, release-to-arm/re-arm, and rejection of simultaneous button edges in one frame. StandUp and StandDown requests from either joystick or ELRS share a five-second posture-only lockout: the first request is accepted immediately, then repeated or opposing posture requests are dropped (not queued). This is a steady-clock send-time guard, not an API completion acknowledgement. Hello/Content retain the separate two-second action cooldown. A StandDown event cancels a pending delayed BalanceStand even if the StandDown request is rejected by the guard.
 
 ---
 

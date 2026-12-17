@@ -46,7 +46,7 @@ class DebouncedMomentaryButton
 public:
   bool Update(int value, int pressed_threshold, int released_threshold, std::size_t debounce_frames)
   {
-    const bool candidate_pressed = pressed_ ? value > released_threshold : value >= pressed_threshold;
+    const bool candidate_pressed = pressed_ ? value < released_threshold : value <= pressed_threshold;
     if (candidate_pressed == pressed_) {
       candidate_frames_ = 0;
       return false;
@@ -112,8 +112,8 @@ public:
       stand_down_value, pressed_threshold, released_threshold, debounce_frames);
 
     if (!armed_) {
-      const bool both_released = stand_up_value <= released_threshold &&
-        stand_down_value <= released_threshold && !stand_up_button_.IsPressed() &&
+      const bool both_released = stand_up_value >= released_threshold &&
+        stand_down_value >= released_threshold && !stand_up_button_.IsPressed() &&
         !stand_down_button_.IsPressed();
       release_frames_ = both_released ? release_frames_ + 1 : 0;
       if (release_frames_ >= std::max<std::size_t>(debounce_frames, 1)) {
@@ -136,6 +136,11 @@ public:
       return PostureAction::StandDown;
     }
     return PostureAction::None;
+  }
+
+  bool IsArmed() const
+  {
+    return armed_;
   }
 
   void Reset()

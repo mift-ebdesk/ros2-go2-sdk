@@ -35,32 +35,34 @@ TEST(ChannelMapping, MomentaryButtonEmitsOnlyPressEdgeAndRearmsOnRelease)
 {
   go2_elrs::DebouncedMomentaryButton button;
 
-  EXPECT_FALSE(button.Update(1800, 1700, 1300, 3));
-  EXPECT_FALSE(button.Update(1800, 1700, 1300, 3));
-  EXPECT_TRUE(button.Update(1800, 1700, 1300, 3));
+  EXPECT_FALSE(button.Update(200, 400, 1500, 3));
+  EXPECT_FALSE(button.Update(200, 400, 1500, 3));
+  EXPECT_TRUE(button.Update(200, 400, 1500, 3));
   EXPECT_TRUE(button.IsPressed());
 
-  EXPECT_FALSE(button.Update(1800, 1700, 1300, 3));
-  EXPECT_FALSE(button.Update(1800, 1700, 1300, 3));
-  EXPECT_FALSE(button.Update(1000, 1700, 1300, 3));
-  EXPECT_FALSE(button.Update(1000, 1700, 1300, 3));
-  EXPECT_FALSE(button.Update(1000, 1700, 1300, 3));
+  EXPECT_FALSE(button.Update(200, 400, 1500, 3));
+  EXPECT_FALSE(button.Update(200, 400, 1500, 3));
+  EXPECT_FALSE(button.Update(1800, 400, 1500, 3));
+  EXPECT_FALSE(button.Update(1800, 400, 1500, 3));
+  EXPECT_FALSE(button.Update(1800, 400, 1500, 3));
   EXPECT_FALSE(button.IsPressed());
-  EXPECT_FALSE(button.Update(1800, 1700, 1300, 3));
-  EXPECT_FALSE(button.Update(1800, 1700, 1300, 3));
-  EXPECT_TRUE(button.Update(1800, 1700, 1300, 3));
+  EXPECT_FALSE(button.Update(200, 400, 1500, 3));
+  EXPECT_FALSE(button.Update(200, 400, 1500, 3));
+  EXPECT_TRUE(button.Update(200, 400, 1500, 3));
 }
 
 TEST(ChannelMapping, MomentaryButtonUsesHysteresisAndCanBeDisarmed)
 {
   go2_elrs::DebouncedMomentaryButton button;
-  EXPECT_TRUE(button.Update(1800, 1700, 1300, 1));
-  EXPECT_FALSE(button.Update(1500, 1700, 1300, 1));
+  EXPECT_TRUE(button.Update(200, 400, 1500, 1));
+  EXPECT_FALSE(button.Update(1000, 400, 1500, 1));
   EXPECT_TRUE(button.IsPressed());
+  EXPECT_FALSE(button.Update(1800, 400, 1500, 1));
+  EXPECT_FALSE(button.IsPressed());
 
   button.Reset();
   EXPECT_FALSE(button.IsPressed());
-  EXPECT_FALSE(button.Update(1500, 1700, 1300, 1));
+  EXPECT_FALSE(button.Update(1000, 400, 1500, 1));
 }
 
 TEST(ChannelMapping, PostureGateIgnoresBootHeldButtonsAndSendsOneActionPerPress)
@@ -69,24 +71,28 @@ TEST(ChannelMapping, PostureGateIgnoresBootHeldButtonsAndSendsOneActionPerPress)
   using go2_elrs::PostureAction;
 
   for (int i = 0; i < 5; ++i) {
-    EXPECT_EQ(gate.Update(1800, 1000, true, 1700, 1300, 3), PostureAction::None);
+    EXPECT_EQ(gate.Update(200, 1800, true, 400, 1500, 3), PostureAction::None);
   }
   for (int i = 0; i < 5; ++i) {
-    EXPECT_EQ(gate.Update(1000, 1000, true, 1700, 1300, 3), PostureAction::None);
+    EXPECT_EQ(gate.Update(200, 200, true, 400, 1500, 3), PostureAction::None);
   }
-  EXPECT_EQ(gate.Update(1800, 1000, true, 1700, 1300, 3), PostureAction::None);
-  EXPECT_EQ(gate.Update(1800, 1000, true, 1700, 1300, 3), PostureAction::None);
-  EXPECT_EQ(gate.Update(1800, 1000, true, 1700, 1300, 3), PostureAction::StandUp);
   for (int i = 0; i < 5; ++i) {
-    EXPECT_EQ(gate.Update(1800, 1000, true, 1700, 1300, 3), PostureAction::None);
+    EXPECT_EQ(gate.Update(1800, 1800, true, 400, 1500, 3), PostureAction::None);
+  }
+  EXPECT_TRUE(gate.IsArmed());
+  EXPECT_EQ(gate.Update(200, 1800, true, 400, 1500, 3), PostureAction::None);
+  EXPECT_EQ(gate.Update(200, 1800, true, 400, 1500, 3), PostureAction::None);
+  EXPECT_EQ(gate.Update(200, 1800, true, 400, 1500, 3), PostureAction::StandUp);
+  for (int i = 0; i < 5; ++i) {
+    EXPECT_EQ(gate.Update(200, 1800, true, 400, 1500, 3), PostureAction::None);
   }
 
   for (int i = 0; i < 5; ++i) {
-    EXPECT_EQ(gate.Update(1000, 1000, true, 1700, 1300, 3), PostureAction::None);
+    EXPECT_EQ(gate.Update(1800, 1800, true, 400, 1500, 3), PostureAction::None);
   }
-  EXPECT_EQ(gate.Update(1000, 1800, true, 1700, 1300, 3), PostureAction::None);
-  EXPECT_EQ(gate.Update(1000, 1800, true, 1700, 1300, 3), PostureAction::None);
-  EXPECT_EQ(gate.Update(1000, 1800, true, 1700, 1300, 3), PostureAction::StandDown);
+  EXPECT_EQ(gate.Update(1800, 200, true, 400, 1500, 3), PostureAction::None);
+  EXPECT_EQ(gate.Update(1800, 200, true, 400, 1500, 3), PostureAction::None);
+  EXPECT_EQ(gate.Update(1800, 200, true, 400, 1500, 3), PostureAction::StandDown);
 }
 
 TEST(ChannelMapping, PostureGateRequiresEnableAndReleaseAfterReset)
@@ -95,20 +101,20 @@ TEST(ChannelMapping, PostureGateRequiresEnableAndReleaseAfterReset)
   using go2_elrs::PostureAction;
 
   for (int i = 0; i < 3; ++i) {
-    gate.Update(1000, 1000, true, 1700, 1300, 3);
+    gate.Update(200, 200, true, 400, 1500, 3);
   }
   for (int i = 0; i < 3; ++i) {
-    EXPECT_EQ(gate.Update(1000, 1800, false, 1700, 1300, 3), PostureAction::None);
+    EXPECT_EQ(gate.Update(200, 1800, false, 400, 1500, 3), PostureAction::None);
   }
   for (int i = 0; i < 4; ++i) {
-    EXPECT_EQ(gate.Update(1000, 1800, true, 1700, 1300, 3), PostureAction::None);
+    EXPECT_EQ(gate.Update(200, 1800, true, 400, 1500, 3), PostureAction::None);
   }
   for (int i = 0; i < 5; ++i) {
-    EXPECT_EQ(gate.Update(1000, 1000, true, 1700, 1300, 3), PostureAction::None);
+    EXPECT_EQ(gate.Update(1800, 1800, true, 400, 1500, 3), PostureAction::None);
   }
-  EXPECT_EQ(gate.Update(1000, 1800, true, 1700, 1300, 3), PostureAction::None);
-  EXPECT_EQ(gate.Update(1000, 1800, true, 1700, 1300, 3), PostureAction::None);
-  EXPECT_EQ(gate.Update(1000, 1800, true, 1700, 1300, 3), PostureAction::StandDown);
+  EXPECT_EQ(gate.Update(1800, 200, true, 400, 1500, 3), PostureAction::None);
+  EXPECT_EQ(gate.Update(1800, 200, true, 400, 1500, 3), PostureAction::None);
+  EXPECT_EQ(gate.Update(1800, 200, true, 400, 1500, 3), PostureAction::StandDown);
 }
 
 TEST(ChannelMapping, PostureGateRejectsSimultaneousPresses)
@@ -117,10 +123,10 @@ TEST(ChannelMapping, PostureGateRejectsSimultaneousPresses)
   using go2_elrs::PostureAction;
 
   for (int i = 0; i < 3; ++i) {
-    gate.Update(1000, 1000, true, 1700, 1300, 3);
+    gate.Update(1800, 1800, true, 400, 1500, 3);
   }
-  EXPECT_EQ(gate.Update(1800, 1800, true, 1700, 1300, 3), PostureAction::None);
-  EXPECT_EQ(gate.Update(1800, 1800, true, 1700, 1300, 3), PostureAction::None);
-  EXPECT_EQ(gate.Update(1800, 1800, true, 1700, 1300, 3), PostureAction::ConflictingPresses);
-  EXPECT_EQ(gate.Update(1800, 1800, true, 1700, 1300, 3), PostureAction::None);
+  EXPECT_EQ(gate.Update(200, 200, true, 400, 1500, 3), PostureAction::None);
+  EXPECT_EQ(gate.Update(200, 200, true, 400, 1500, 3), PostureAction::None);
+  EXPECT_EQ(gate.Update(200, 200, true, 400, 1500, 3), PostureAction::ConflictingPresses);
+  EXPECT_EQ(gate.Update(200, 200, true, 400, 1500, 3), PostureAction::None);
 }

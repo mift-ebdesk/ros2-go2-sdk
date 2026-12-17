@@ -80,7 +80,8 @@ CrsfReceiverNode::CrsfReceiverNode()
     stand_down_channel_ == yaw_channel_ || stand_down_channel_ == translation_speed_channel_ ||
     stand_down_channel_ == yaw_speed_channel_ || action_released_threshold_ < 0 ||
     action_pressed_threshold_ < 0 ||
-    action_pressed_threshold_ > 2047 || action_released_threshold_ >= action_pressed_threshold_ ||
+    action_pressed_threshold_ > 2047 || action_released_threshold_ > 2047 ||
+    action_pressed_threshold_ >= action_released_threshold_ ||
     action_debounce_frames_ < 1 || action_debounce_frames_ > 100 ||
     pwm_min_us_ >= pwm_center_us_ || pwm_center_us_ >= pwm_max_us_ || publish_rate_hz_ <= 0.0 ||
     frame_timeout_sec_ <= 0.0 || minimum_translation_speed_ < 0.0 || minimum_yaw_speed_ < 0.0 ||
@@ -138,8 +139,8 @@ void CrsfReceiverNode::DeclareParameters()
   declare_parameter("pwm_center_us", 1500);
   declare_parameter("pwm_max_us", 2012);
   declare_parameter("enable_high_threshold", 1500);
-  declare_parameter("action_pressed_threshold", 1700);
-  declare_parameter("action_released_threshold", 1300);
+  declare_parameter("action_pressed_threshold", 400);
+  declare_parameter("action_released_threshold", 1500);
   declare_parameter("action_debounce_frames", 3);
   declare_parameter("deadband", 0.05);
   declare_parameter("minimum_translation_speed", 0.0);
@@ -297,12 +298,14 @@ void CrsfReceiverNode::TimerCallback()
 
   RCLCPP_INFO_THROTTLE(
     get_logger(), *get_clock(), 1000,
-    "CRSF CH%d=%dus CH%d=%dus CH%d=%dus translation-speed CH%d=%dus yaw-speed CH%d=%dus enable CH%d=%dus stand-up CH%d=%dus stand-down CH%d=%dus [%s]",
+    "CRSF CH%d=%dus CH%d=%dus CH%d=%dus translation-speed CH%d=%dus yaw-speed CH%d=%dus enable CH%d raw=%u (%dus) [%s] stand-up CH%d raw=%u (%dus) stand-down CH%d raw=%u (%dus) gate=%s",
     roll_channel_, pwm(ch1_raw), pitch_channel_, pwm(ch2_raw), yaw_channel_, pwm(ch3_raw),
     translation_speed_channel_, pwm(translation_speed_raw), yaw_speed_channel_, pwm(yaw_speed_raw),
-    enable_channel_, pwm(enable_raw), stand_up_channel_, pwm(stand_up_raw),
-    stand_down_channel_, pwm(stand_down_raw),
-    IsRemoteEnabled(enable_raw, enable_high_threshold_) ? "ENABLED" : "DISABLED");
+    enable_channel_, static_cast<unsigned int>(enable_raw), pwm(enable_raw),
+    IsRemoteEnabled(enable_raw, enable_high_threshold_) ? "ENABLED" : "DISABLED",
+    stand_up_channel_, static_cast<unsigned int>(stand_up_raw), pwm(stand_up_raw),
+    stand_down_channel_, static_cast<unsigned int>(stand_down_raw), pwm(stand_down_raw),
+    posture_action_gate_.IsArmed() ? "ARMED" : "DISARMED");
 
   const bool elrs_enabled = frame_age <= frame_timeout_sec_ &&
     IsRemoteEnabled(enable_raw, enable_high_threshold_);

@@ -4,6 +4,7 @@ namespace go2_controller
 {
 
 static constexpr double kModeChangeCooldownSec = 2.0;
+static constexpr auto kPostureCommandLockout = std::chrono::seconds(5);
 static constexpr int kButtonStart = 7;
 static constexpr int kButtonSelect = 6;
 static constexpr int kButtonStandUp = 3;
@@ -14,7 +15,7 @@ static constexpr int kButtonContent = 1;
 Go2CmdVelBridge::Go2CmdVelBridge(rclcpp::Node * node)
 : node_(node),
   sport_client_(node),
-  last_mode_change_time_(node->now()),
+  last_general_action_time_(node->now()),
   joy_enabled_(false)
 {
     cmd_vel_sub_ = node_->create_subscription<geometry_msgs::msg::Twist>(
@@ -68,21 +69,24 @@ void Go2CmdVelBridge::JoyCmdCallback(const geometry_msgs::msg::Twist::SharedPtr 
     }
 }
 
-bool Go2CmdVelBridge::ConsumeModeCommandCooldown()
+bool Go2CmdVelBridge::ConsumeGeneralActionCooldown()
 {
     const auto now = node_->now();
-    if ((now - last_mode_change_time_).seconds() < kModeChangeCooldownSec) {
-        RCLCPP_WARN(node_->get_logger(), "Sport mode command ignored by %.1f-second cooldown",
+    if ((now - last_general_action_time_).seconds() < kModeChangeCooldownSec) {
+        RCLCPP_WARN(node_->get_logger(), "Sport action ignored by %.1f-second cooldown",
             kModeChangeCooldownSec);
         return false;
     }
-    last_mode_change_time_ = now;
+    last_general_action_time_ = now;
     return true;
 }
 
 void Go2CmdVelBridge::HandleStandUp()
 {
-    if (!ConsumeModeCommandCooldown()) {
+    if (!posture_command_guard_.TryAcquire()) {
+        RCLCPP_WARN(node_->get_logger(),
+            "StandUp command ignored by %.1f-second posture lockout",
+            std::chrono::duration<double>(kPostureCommandLockout).count());
         return;
     }
 
@@ -104,13 +108,15 @@ void Go2CmdVelBridge::HandleStandUp()
 
 void Go2CmdVelBridge::HandleStandDown()
 {
-    if (!ConsumeModeCommandCooldown()) {
-        return;
-    }
-
     if (balance_stand_timer_) {
         balance_stand_timer_->cancel();
         balance_stand_timer_.reset();
+    }
+    if (!posture_command_guard_.TryAcquire()) {
+        RCLCPP_WARN(node_->get_logger(),
+            "StandDown command ignored by %.1f-second posture lockout",
+            std::chrono::duration<double>(kPostureCommandLockout).count());
+        return;
     }
     unitree_api::msg::Request req;
     sport_client_.StandDown(req);
@@ -119,7 +125,7 @@ void Go2CmdVelBridge::HandleStandDown()
 
 void Go2CmdVelBridge::HandleHello()
 {
-    if (!ConsumeModeCommandCooldown()) {
+    if (!ConsumeGeneralActionCooldown()) {
         return;
     }
     unitree_api::msg::Request req;
@@ -129,7 +135,7 @@ void Go2CmdVelBridge::HandleHello()
 
 void Go2CmdVelBridge::HandleContent()
 {
-    if (!ConsumeModeCommandCooldown()) {
+    if (!ConsumeGeneralActionCooldown()) {
         return;
     }
     unitree_api::msg::Request req;
