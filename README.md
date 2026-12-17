@@ -209,15 +209,15 @@ The optional `go2_elrs` C++ node reads CRSF RC-channel frames from UART1 at 4200
 | CH1 | Lateral velocity (`Twist.linear.y`) |
 | CH2 | Forward/backward velocity (`Twist.linear.x`) |
 | CH3 | Yaw rate (`Twist.angular.z`) |
-| CH4 | Translation speed cap potentiometer |
-| CH5 | Yaw speed cap potentiometer |
-| CH6 | Three-position enable switch; **high enables**, low/middle disable |
+| CH4 | Yaw speed cap potentiometer |
+| CH5 | Three-position enable switch; **high enables**, low/middle disable |
+| CH6 | Translation speed cap potentiometer |
 
-The defaults in `src/go2_elrs/config/crsf_receiver.yaml` assume CRSF channel values of 172/992/1811 for minimum/center/maximum and pot endpoints 172/1811. These are starting values, not a substitute for checking the transmitter's actual endpoints and axis directions. Adjust calibration, inversion, deadband, and speed limits there. CH4/CH5 map linearly from configured minimum to maximum speed caps. The translation speed cap bounds the combined planar velocity magnitude.
+The defaults in `src/go2_elrs/config/crsf_receiver.yaml` assume CRSF channel values of 172/992/1811 for minimum/center/maximum and pot endpoints 172/1811. These are starting values, not a substitute for checking the transmitter's actual endpoints and axis directions. Adjust calibration, inversion, deadband, and speed limits there. CH4 (yaw) and CH6 (translation) map linearly from configured minimum to maximum speed caps. The translation speed cap bounds the combined planar velocity magnitude.
 
-Only valid channel frames younger than `frame_timeout_sec` are accepted. With CH6 not high, invalid/stale data, or UART loss, the node sends a zero transition and stops refreshing its mux input; after the mux timeout, lower-priority joystick/navigation inputs can resume. Therefore this is source failover, not an emergency stop that blocks every other source. ELRS is highest priority while active; the existing Start/Select joystick enable toggle is retained, and joystick velocity is gated into the mux rather than sent directly to the robot.
+Only valid channel frames younger than `frame_timeout_sec` are accepted. With CH5 not high, invalid/stale data, or UART loss, the node sends a zero transition and stops refreshing its mux input; after the mux timeout, lower-priority joystick/navigation inputs can resume. Therefore this is source failover, not an emergency stop that blocks every other source. ELRS is highest priority while active; the existing Start/Select joystick enable toggle is retained, and joystick velocity is gated into the mux rather than sent directly to the robot.
 
-Jetson UART device-tree/pin configuration and 3.3 V UART wiring must be verified for the target carrier. Ensure the user running ROS can access the device (commonly via the `dialout` group), and do not connect 5 V UART signals directly. Test channel directions, speed limits, CH6 positions, stale-frame behavior, and mux failover with the robot safely restrained before enabling motion.
+Jetson UART device-tree/pin configuration and 3.3 V UART wiring must be verified for the target carrier. Ensure the user running ROS can access the device (commonly via the `dialout` group), and do not connect 5 V UART signals directly. Test channel directions, speed limits, CH5 positions, stale-frame behavior, and mux failover with the robot safely restrained before enabling motion.
 
 ### go2_navigation
 
@@ -285,7 +285,7 @@ Git submodule. Aggregates partial scans from `/utlidar/cloud_deskewed` into full
 ## Velocity Flow
 
 ```
-ELRS CH6 high ─► /cmd_vel_elrs (priority 30) ─┐
+ELRS CH5 high ─► /cmd_vel_elrs (priority 30) ─┐
 Enabled joystick ─► /cmd_vel_joy (priority 20) ├─► twist_mux ─► /cmd_vel_out ─► Go2CmdVelBridge ─► Robot
 Nav2 ────────────► /cmd_vel_nav (priority 10) ─┘
 ```

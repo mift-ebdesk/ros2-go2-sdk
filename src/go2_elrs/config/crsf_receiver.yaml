@@ -10,23 +10,28 @@
     roll_channel: 1
     pitch_channel: 2
     yaw_channel: 3
-    translation_speed_channel: 4
-    yaw_speed_channel: 5
-    enable_channel: 6
+    translation_speed_channel: 6
+    yaw_speed_channel: 4
+    enable_channel: 5
 
     channel_min: 172
     channel_center: 992
     channel_max: 1811
     pot_min: 172
     pot_max: 1811
+    yaw_pot_min: 172
+    yaw_pot_max: 1811
+    pwm_min_us: 988
+    pwm_center_us: 1500
+    pwm_max_us: 2012
     enable_high_threshold: 1500
     deadband: 0.05
 
     minimum_translation_speed: 0.0
     maximum_translation_speed: 0.8
-    minimum_yaw_speed: 0.0
+    minimum_yaw_speed: 0.25
     maximum_yaw_speed: 1.0
 
-    invert_roll: false
+    invert_roll: true
     invert_pitch: false
-    invert_yaw: false
+    invert_yaw: true

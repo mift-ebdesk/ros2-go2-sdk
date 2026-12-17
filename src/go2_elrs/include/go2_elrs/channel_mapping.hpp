@@ -40,4 +40,22 @@ inline bool IsRemoteEnabled(int switch_value, int high_threshold)
   return switch_value >= high_threshold;
 }
 
+inline double RawToPwmUs(int value, int raw_minimum, int raw_center, int raw_maximum,
+  int pwm_minimum, int pwm_center, int pwm_maximum)
+{
+  if (raw_minimum >= raw_center || raw_center >= raw_maximum) {
+    return 0.0;
+  }
+  if (value <= raw_center) {
+    const double ratio = std::clamp(
+      static_cast<double>(value - raw_minimum) / static_cast<double>(raw_center - raw_minimum),
+      0.0, 1.0);
+    return static_cast<double>(pwm_minimum) + ratio * (pwm_center - pwm_minimum);
+  }
+  const double ratio = std::clamp(
+    static_cast<double>(value - raw_center) / static_cast<double>(raw_maximum - raw_center),
+    0.0, 1.0);
+  return static_cast<double>(pwm_center) + ratio * (pwm_maximum - pwm_center);
+}
+
 }  // namespace go2_elrs

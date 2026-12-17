@@ -40,6 +40,11 @@ CrsfReceiverNode::CrsfReceiverNode()
   enable_high_threshold_ = get_parameter("enable_high_threshold").as_int();
   pot_min_ = get_parameter("pot_min").as_int();
   pot_max_ = get_parameter("pot_max").as_int();
+  yaw_pot_min_ = get_parameter("yaw_pot_min").as_int();
+  yaw_pot_max_ = get_parameter("yaw_pot_max").as_int();
+  pwm_min_us_ = get_parameter("pwm_min_us").as_int();
+  pwm_center_us_ = get_parameter("pwm_center_us").as_int();
+  pwm_max_us_ = get_parameter("pwm_max_us").as_int();
   deadband_ = get_parameter("deadband").as_double();
   minimum_translation_speed_ = get_parameter("minimum_translation_speed").as_double();
   maximum_translation_speed_ = get_parameter("maximum_translation_speed").as_double();
@@ -60,7 +65,8 @@ CrsfReceiverNode::CrsfReceiverNode()
     !valid_channel(roll_channel_) || !valid_channel(pitch_channel_) || !valid_channel(yaw_channel_) ||
     !valid_channel(translation_speed_channel_) || !valid_channel(yaw_speed_channel_) ||
     !valid_channel(enable_channel_) || channel_min_ >= channel_center_ ||
-    channel_center_ >= channel_max_ || pot_min_ >= pot_max_ || publish_rate_hz_ <= 0.0 ||
+    channel_center_ >= channel_max_ || pot_min_ >= pot_max_ || yaw_pot_min_ >= yaw_pot_max_ ||
+    pwm_min_us_ >= pwm_center_us_ || pwm_center_us_ >= pwm_max_us_ || publish_rate_hz_ <= 0.0 ||
     frame_timeout_sec_ <= 0.0 || minimum_translation_speed_ < 0.0 || minimum_yaw_speed_ < 0.0 ||
     maximum_translation_speed_ < minimum_translation_speed_ ||
     maximum_yaw_speed_ < minimum_yaw_speed_)
@@ -76,6 +82,11 @@ CrsfReceiverNode::CrsfReceiverNode()
   RCLCPP_INFO(
     get_logger(), "CRSF receiver reading %s at %d baud; commands publish to %s",
     device_.c_str(), baud_rate_, output_topic_.c_str());
+  RCLCPP_INFO(
+    get_logger(),
+    "CRSF channel map: roll=CH%d pitch=CH%d yaw=CH%d translation-speed=CH%d yaw-speed=CH%d enable=CH%d",
+    roll_channel_, pitch_channel_, yaw_channel_, translation_speed_channel_, yaw_speed_channel_,
+    enable_channel_);
 }
 
 CrsfReceiverNode::~CrsfReceiverNode()
@@ -93,14 +104,19 @@ void CrsfReceiverNode::DeclareParameters()
   declare_parameter("roll_channel", 1);
   declare_parameter("pitch_channel", 2);
   declare_parameter("yaw_channel", 3);
-  declare_parameter("translation_speed_channel", 4);
-  declare_parameter("yaw_speed_channel", 5);
-  declare_parameter("enable_channel", 6);
+  declare_parameter("translation_speed_channel", 6);
+  declare_parameter("yaw_speed_channel", 4);
+  declare_parameter("enable_channel", 5);
   declare_parameter("channel_min", 172);
   declare_parameter("channel_center", 992);
   declare_parameter("channel_max", 1811);
   declare_parameter("pot_min", 172);
   declare_parameter("pot_max", 1811);
+  declare_parameter("yaw_pot_min", 172);
+  declare_parameter("yaw_pot_max", 1811);
+  declare_parameter("pwm_min_us", 988);
+  declare_parameter("pwm_center_us", 1500);
+  declare_parameter("pwm_max_us", 2012);
   declare_parameter("enable_high_threshold", 1500);
   declare_parameter("deadband", 0.05);
   declare_parameter("minimum_translation_speed", 0.0);
@@ -183,9 +199,9 @@ double CrsfReceiverNode::AxisValue(std::size_t channel, bool inverted) const
   return NormalizeAxis(channels_[channel], channel_min_, channel_center_, channel_max_, deadband_, inverted);
 }
 
-double CrsfReceiverNode::SpeedCap(std::size_t channel, double minimum, double maximum) const
+double CrsfReceiverNode::SpeedCap(std::size_t channel, int pot_min, int pot_max, double minimum, double maximum) const
 {
-  return MapSpeedCap(channels_[channel], pot_min_, pot_max_, minimum, maximum);
+  return MapSpeedCap(channels_[channel], pot_min, pot_max, minimum, maximum);
 }
 
 void CrsfReceiverNode::PublishStop()
@@ -206,14 +222,40 @@ void CrsfReceiverNode::TimerCallback()
     PublishStop();
     return;
   }
+
   const double frame_age = std::chrono::duration<double>(
     std::chrono::steady_clock::now() - last_frame_time_).count();
   const std::size_t enable_index = static_cast<std::size_t>(enable_channel_ - 1);
-  if (frame_age > frame_timeout_sec_ ||
-    !IsRemoteEnabled(channels_[enable_index], enable_high_threshold_))
-  {
+  const auto ch1_raw = channels_[static_cast<std::size_t>(roll_channel_ - 1)];
+  const auto ch2_raw = channels_[static_cast<std::size_t>(pitch_channel_ - 1)];
+  const auto ch3_raw = channels_[static_cast<std::size_t>(yaw_channel_ - 1)];
+  const auto translation_speed_raw = channels_[static_cast<std::size_t>(translation_speed_channel_ - 1)];
+  const auto yaw_speed_raw = channels_[static_cast<std::size_t>(yaw_speed_channel_ - 1)];
+  const auto enable_raw = channels_[enable_index];
+  const auto pwm = [this](std::uint16_t raw) {
+    return static_cast<int>(std::lround(RawToPwmUs(
+      raw, channel_min_, channel_center_, channel_max_,
+      pwm_min_us_, pwm_center_us_, pwm_max_us_)));
+  };
+
+  RCLCPP_INFO_THROTTLE(
+    get_logger(), *get_clock(), 1000,
+    "CRSF CH%d=%dus CH%d=%dus CH%d=%dus translation-speed CH%d=%dus yaw-speed CH%d=%dus enable CH%d=%dus [%s]",
+    roll_channel_, pwm(ch1_raw), pitch_channel_, pwm(ch2_raw), yaw_channel_, pwm(ch3_raw),
+    translation_speed_channel_, pwm(translation_speed_raw), yaw_speed_channel_, pwm(yaw_speed_raw),
+    enable_channel_, pwm(enable_raw),
+    IsRemoteEnabled(enable_raw, enable_high_threshold_) ? "ENABLED" : "DISABLED");
+
+  const bool elrs_enabled = frame_age <= frame_timeout_sec_ &&
+    IsRemoteEnabled(enable_raw, enable_high_threshold_);
+  if (!elrs_enabled) {
+    enabled_logged_ = false;
     PublishStop();
     return;
+  }
+  if (!enabled_logged_) {
+    RCLCPP_INFO(get_logger(), "ELRS input ENABLED; publishing /cmd_vel_elrs");
+    enabled_logged_ = true;
   }
 
   const std::size_t roll_index = static_cast<std::size_t>(roll_channel_ - 1);
@@ -223,8 +265,9 @@ void CrsfReceiverNode::TimerCallback()
   const std::size_t yaw_speed_index = static_cast<std::size_t>(yaw_speed_channel_ - 1);
 
   const double translation_cap = SpeedCap(
-    translation_index, minimum_translation_speed_, maximum_translation_speed_);
-  const double yaw_cap = SpeedCap(yaw_speed_index, minimum_yaw_speed_, maximum_yaw_speed_);
+    translation_index, pot_min_, pot_max_, minimum_translation_speed_, maximum_translation_speed_);
+  const double yaw_cap = SpeedCap(
+    yaw_speed_index, yaw_pot_min_, yaw_pot_max_, minimum_yaw_speed_, maximum_yaw_speed_);
   const double pitch = AxisValue(pitch_index, invert_pitch_);
   const double roll = AxisValue(roll_index, invert_roll_);
 
