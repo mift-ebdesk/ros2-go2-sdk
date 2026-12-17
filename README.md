@@ -17,6 +17,7 @@ src/
 │   └── LICENSE
 ├── go2_description/          # URDF, meshes, display launch
 ├── go2_controller/           # C++ bridge nodes + gstreamer + configs
+├── go2_elrs/                 # CRSF UART receiver and ELRS velocity input
 ├── go2_navigation/           # Nav2/SLAM params + 12 maps
 ├── go2_bringup/              # Launch files
 └── pointcloud2_aggregator/   # External submodule (lidar aggregation)
@@ -119,15 +120,17 @@ ros2 launch go2_bringup go2_remote.launch.py elrs:=true elrs_device:=/dev/ttyTHS
 
 ### Launch Arguments
 
-All launch files accept these args:
+The primary bringup launch files share these arguments unless noted otherwise:
 
 | Arg | Default | Values | Effect |
 |---|---|---|---|
 | `platform` | `jetson` | `jetson`, `pc` | Selects CycloneDDS XML, gstreamer config, and enables/disables RViz |
 | `camera` | `true` | `true`, `false` | Enable/disable front camera gstreamer node |
 | `mqtt` | `false` | `true`, `false` | When true, disables joy_node and teleop (use MQTT bridge instead) |
-| `elrs` | `false` | `true`, `false` | Enable the CRSF UART receiver node |
-| `elrs_device` | `/dev/ttyTHS1` | Linux UART path | Receiver serial device |
+| `elrs` | `false` | `true`, `false` | Enable the CRSF UART receiver node; supported by remote, full bringup, and navigation launches |
+| `elrs_device` | `/dev/ttyTHS1` | Linux UART path | Receiver serial device; supported by remote, full bringup, and navigation launches |
+
+`go2_mapping.launch.py` does not expose or forward `elrs` or `elrs_device`.
 
 `go2_navigation.launch.py` additionally accepts:
 
@@ -215,7 +218,7 @@ The optional `go2_elrs` C++ node reads CRSF RC-channel frames from UART1 at 4200
 
 The defaults in `src/go2_elrs/config/crsf_receiver.yaml` assume CRSF channel values of 172/992/1811 for minimum/center/maximum and pot endpoints 172/1811. These are starting values, not a substitute for checking the transmitter's actual endpoints and axis directions. Adjust calibration, inversion, deadband, and speed limits there. CH4 (yaw) and CH6 (translation) map linearly from configured minimum to maximum speed caps. The translation speed cap bounds the combined planar velocity magnitude.
 
-Only valid channel frames younger than `frame_timeout_sec` are accepted. With CH5 not high, invalid/stale data, or UART loss, the node sends a zero transition and stops refreshing its mux input; after the mux timeout, lower-priority joystick/navigation inputs can resume. Therefore this is source failover, not an emergency stop that blocks every other source. ELRS is highest priority while active; the existing Start/Select joystick enable toggle is retained, and joystick velocity is gated into the mux rather than sent directly to the robot.
+Only valid channel frames younger than `frame_timeout_sec` are accepted. With CH5 not high, invalid/stale data, or UART loss, the node sends a zero transition and stops refreshing its mux input; after the mux timeout, lower-priority joystick/navigation inputs can resume. With the current 0.25-second frame timeout and 0.25-second ELRS mux timeout, failover takes roughly 0.5 seconds after the last fresh frame, plus timer scheduling/jitter. This is source failover, not an emergency stop that blocks every other source. ELRS is highest priority while active; the existing Start/Select joystick enable toggle is retained, and joystick velocity is gated into the mux rather than sent directly to the robot.
 
 Jetson UART device-tree/pin configuration and 3.3 V UART wiring must be verified for the target carrier. Ensure the user running ROS can access the device (commonly via the `dialout` group), and do not connect 5 V UART signals directly. Test channel directions, speed limits, CH5 positions, stale-frame behavior, and mux failover with the robot safely restrained before enabling motion.
 

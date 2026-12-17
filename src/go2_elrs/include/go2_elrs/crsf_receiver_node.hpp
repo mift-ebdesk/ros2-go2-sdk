@@ -52,13 +52,13 @@ private:
   double deadband_{0.05};
   double minimum_translation_speed_{0.0};
   double maximum_translation_speed_{0.8};
-  double minimum_yaw_speed_{0.0};
+  double minimum_yaw_speed_{0.25};
   double maximum_yaw_speed_{1.0};
   double frame_timeout_sec_{0.25};
   double publish_rate_hz_{50.0};
-  bool invert_roll_{false};
+  bool invert_roll_{true};
   bool invert_pitch_{false};
-  bool invert_yaw_{false};
+  bool invert_yaw_{true};
 
   int serial_fd_{-1};
   CrsfDecoder decoder_;
@@ -67,7 +67,6 @@ private:
   bool have_frame_{false};
   bool stop_sent_{true};
   bool enabled_logged_{false};
-  bool debug_all_channels_{false};
 
   rclcpp::Publisher<geometry_msgs::msg::Twist>::SharedPtr cmd_pub_;
   rclcpp::TimerBase::SharedPtr timer_;

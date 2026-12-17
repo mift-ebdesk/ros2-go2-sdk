@@ -121,11 +121,11 @@ void CrsfReceiverNode::DeclareParameters()
   declare_parameter("deadband", 0.05);
   declare_parameter("minimum_translation_speed", 0.0);
   declare_parameter("maximum_translation_speed", 0.8);
-  declare_parameter("minimum_yaw_speed", 0.0);
+  declare_parameter("minimum_yaw_speed", 0.25);
   declare_parameter("maximum_yaw_speed", 1.0);
-  declare_parameter("invert_roll", false);
+  declare_parameter("invert_roll", true);
   declare_parameter("invert_pitch", false);
-  declare_parameter("invert_yaw", false);
+  declare_parameter("invert_yaw", true);
 }
 
 bool CrsfReceiverNode::OpenSerial()
@@ -254,7 +254,8 @@ void CrsfReceiverNode::TimerCallback()
     return;
   }
   if (!enabled_logged_) {
-    RCLCPP_INFO(get_logger(), "ELRS input ENABLED; publishing /cmd_vel_elrs");
+    RCLCPP_INFO(
+      get_logger(), "ELRS input ENABLED; publishing %s", output_topic_.c_str());
     enabled_logged_ = true;
   }
 
