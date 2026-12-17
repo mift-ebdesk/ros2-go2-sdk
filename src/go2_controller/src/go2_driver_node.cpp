@@ -11,6 +11,7 @@ Go2DriverNode::Go2DriverNode()
     tf_broadcaster_ = std::make_unique<Go2TfBroadcaster>(this);
     joint_state_ = std::make_unique<Go2JointState>(this);
     cmd_vel_bridge_ = std::make_unique<Go2CmdVelBridge>(this);
+    headlight_interface_ = std::make_unique<Go2HeadlightInterface>(this);
 
     RCLCPP_INFO(this->get_logger(), "Go2 Driver Node initialized");
     RCLCPP_INFO(this->get_logger(), "  TF:       /utlidar/robot_odom (native) -> odom->base_link");

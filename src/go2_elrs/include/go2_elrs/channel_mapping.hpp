@@ -176,4 +176,74 @@ inline double RawToPwmUs(int value, int raw_minimum, int raw_center, int raw_max
   return static_cast<double>(pwm_center) + ratio * (pwm_maximum - pwm_center);
 }
 
+inline bool IsHeadlightChannelConfigurationValid(
+  int headlight_channel, int enable_channel, int roll_channel, int pitch_channel, int yaw_channel,
+  int translation_speed_channel, int yaw_speed_channel, int stand_up_channel, int stand_down_channel)
+{
+  if (headlight_channel < 1 || headlight_channel > 16) {
+    return false;
+  }
+  return headlight_channel != enable_channel && headlight_channel != roll_channel &&
+    headlight_channel != pitch_channel && headlight_channel != yaw_channel &&
+    headlight_channel != translation_speed_channel && headlight_channel != yaw_speed_channel &&
+    headlight_channel != stand_up_channel && headlight_channel != stand_down_channel;
+}
+
+inline bool IsHeadlightOn(int value, int raw_minimum, int raw_center, int raw_maximum,
+  int pwm_minimum, int pwm_center, int pwm_maximum, int on_threshold_us)
+{
+  return RawToPwmUs(value, raw_minimum, raw_center, raw_maximum,
+    pwm_minimum, pwm_center, pwm_maximum) >= on_threshold_us;
+}
+
+class DebouncedPosition
+{
+public:
+  bool Update(bool position, std::size_t debounce_frames)
+  {
+    if (!initialized_) {
+      initialized_ = true;
+      position_ = position;
+      candidate_ = position;
+      candidate_frames_ = 0;
+      return false;
+    }
+    if (position == position_) {
+      candidate_ = position;
+      candidate_frames_ = 0;
+      return false;
+    }
+    if (candidate_frames_ == 0 || candidate_ != position) {
+      candidate_ = position;
+      candidate_frames_ = 1;
+    } else {
+      ++candidate_frames_;
+    }
+    if (candidate_frames_ < std::max<std::size_t>(debounce_frames, 1)) {
+      return false;
+    }
+    position_ = candidate_;
+    candidate_frames_ = 0;
+    return true;
+  }
+
+  bool Position() const {return position_;}
+
+  void Seed(bool position)
+  {
+    initialized_ = true;
+    position_ = position;
+    candidate_ = position;
+    candidate_frames_ = 0;
+  }
+
+  void Reset() { *this = DebouncedPosition{}; }
+
+private:
+  bool initialized_{false};
+  bool position_{false};
+  bool candidate_{false};
+  std::size_t candidate_frames_{0};
+};
+
 }  // namespace go2_elrs

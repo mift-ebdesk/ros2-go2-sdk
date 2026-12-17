@@ -130,3 +130,31 @@ TEST(ChannelMapping, PostureGateRejectsSimultaneousPresses)
   EXPECT_EQ(gate.Update(200, 200, true, 400, 1500, 3), PostureAction::ConflictingPresses);
   EXPECT_EQ(gate.Update(200, 200, true, 400, 1500, 3), PostureAction::None);
 }
+
+TEST(ChannelMapping, HeadlightPositionChangesOnlyAfterDebounce)
+{
+  go2_elrs::DebouncedPosition gate;
+  EXPECT_FALSE(gate.Update(false, 3));
+  EXPECT_FALSE(gate.Update(true, 3));
+  EXPECT_FALSE(gate.Update(true, 3));
+  EXPECT_TRUE(gate.Update(true, 3));
+  EXPECT_TRUE(gate.Position());
+  EXPECT_FALSE(gate.Update(true, 3));
+  EXPECT_FALSE(gate.Update(false, 3));
+  EXPECT_FALSE(gate.Update(false, 3));
+  EXPECT_TRUE(gate.Update(false, 3));
+  EXPECT_FALSE(gate.Position());
+}
+
+TEST(ChannelMapping, HeadlightChannelMustNotConflictWithOtherControls)
+{
+  EXPECT_TRUE(go2_elrs::IsHeadlightChannelConfigurationValid(9, 5, 1, 2, 3, 6, 4, 7, 8));
+  EXPECT_FALSE(go2_elrs::IsHeadlightChannelConfigurationValid(5, 5, 1, 2, 3, 6, 4, 7, 8));
+  EXPECT_FALSE(go2_elrs::IsHeadlightChannelConfigurationValid(17, 5, 1, 2, 3, 6, 4, 7, 8));
+}
+
+TEST(ChannelMapping, HeadlightSwitchUsesPwmMicroseconds)
+{
+  EXPECT_FALSE(go2_elrs::IsHeadlightOn(172, 172, 992, 1811, 988, 1500, 2012, 1500));
+  EXPECT_TRUE(go2_elrs::IsHeadlightOn(1811, 172, 992, 1811, 988, 1500, 2012, 1500));
+}

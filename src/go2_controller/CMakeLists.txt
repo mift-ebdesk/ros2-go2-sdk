@@ -22,6 +22,8 @@ include_directories(include)
 
 add_library(go2_sport_client SHARED
   src/go2_sport_client.cpp
+  src/go2_vui_client.cpp
+  src/go2_headlight_interface.cpp
 )
 target_include_directories(go2_sport_client PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>

@@ -36,6 +36,8 @@ CrsfReceiverNode::CrsfReceiverNode()
   enable_channel_ = get_parameter("enable_channel").as_int();
   stand_up_channel_ = get_parameter("stand_up_channel").as_int();
   stand_down_channel_ = get_parameter("stand_down_channel").as_int();
+  headlight_channel_ = get_parameter("headlight_channel").as_int();
+  headlight_on_threshold_us_ = get_parameter("headlight_on_threshold_us").as_int();
   channel_min_ = get_parameter("channel_min").as_int();
   channel_center_ = get_parameter("channel_center").as_int();
   channel_max_ = get_parameter("channel_max").as_int();
@@ -43,6 +45,7 @@ CrsfReceiverNode::CrsfReceiverNode()
   action_pressed_threshold_ = get_parameter("action_pressed_threshold").as_int();
   action_released_threshold_ = get_parameter("action_released_threshold").as_int();
   action_debounce_frames_ = get_parameter("action_debounce_frames").as_int();
+  headlight_debounce_frames_ = get_parameter("headlight_debounce_frames").as_int();
   pot_min_ = get_parameter("pot_min").as_int();
   pot_max_ = get_parameter("pot_max").as_int();
   yaw_pot_min_ = get_parameter("yaw_pot_min").as_int();
@@ -79,6 +82,11 @@ CrsfReceiverNode::CrsfReceiverNode()
     stand_down_channel_ == roll_channel_ || stand_down_channel_ == pitch_channel_ ||
     stand_down_channel_ == yaw_channel_ || stand_down_channel_ == translation_speed_channel_ ||
     stand_down_channel_ == yaw_speed_channel_ || action_released_threshold_ < 0 ||
+    !IsHeadlightChannelConfigurationValid(headlight_channel_, enable_channel_, roll_channel_,
+      pitch_channel_, yaw_channel_, translation_speed_channel_, yaw_speed_channel_,
+      stand_up_channel_, stand_down_channel_) || headlight_on_threshold_us_ < pwm_min_us_ ||
+    headlight_on_threshold_us_ > pwm_max_us_ || headlight_debounce_frames_ < 1 ||
+    headlight_debounce_frames_ > 100 || action_released_threshold_ < 0 ||
     action_pressed_threshold_ < 0 ||
     action_pressed_threshold_ > 2047 || action_released_threshold_ > 2047 ||
     action_pressed_threshold_ >= action_released_threshold_ ||
@@ -94,6 +102,7 @@ CrsfReceiverNode::CrsfReceiverNode()
   cmd_pub_ = create_publisher<geometry_msgs::msg::Twist>(output_topic_, 10);
   stand_up_pub_ = create_publisher<std_msgs::msg::Empty>("/elrs/stand_up", 10);
   stand_down_pub_ = create_publisher<std_msgs::msg::Empty>("/elrs/stand_down", 10);
+  headlight_pub_ = create_publisher<std_msgs::msg::Bool>("/elrs/headlight_enabled", 10);
   timer_ = create_wall_timer(
     std::chrono::duration<double>(1.0 / publish_rate_hz_),
     std::bind(&CrsfReceiverNode::TimerCallback, this));
@@ -128,6 +137,8 @@ void CrsfReceiverNode::DeclareParameters()
   declare_parameter("enable_channel", 5);
   declare_parameter("stand_up_channel", 7);
   declare_parameter("stand_down_channel", 8);
+  declare_parameter("headlight_channel", 9);
+  declare_parameter("headlight_on_threshold_us", 1500);
   declare_parameter("channel_min", 172);
   declare_parameter("channel_center", 992);
   declare_parameter("channel_max", 1811);
@@ -142,6 +153,7 @@ void CrsfReceiverNode::DeclareParameters()
   declare_parameter("action_pressed_threshold", 400);
   declare_parameter("action_released_threshold", 1500);
   declare_parameter("action_debounce_frames", 3);
+  declare_parameter("headlight_debounce_frames", 3);
   declare_parameter("deadband", 0.05);
   declare_parameter("minimum_translation_speed", 0.0);
   declare_parameter("maximum_translation_speed", 0.8);
@@ -248,6 +260,26 @@ void CrsfReceiverNode::ProcessActionFrame(const std::array<std::uint16_t, 16> & 
     action_pressed_threshold_, action_released_threshold_,
     static_cast<std::size_t>(action_debounce_frames_));
 
+  const bool headlight_candidate = IsHeadlightOn(
+    channels[static_cast<std::size_t>(headlight_channel_ - 1)], channel_min_, channel_center_,
+    channel_max_, pwm_min_us_, pwm_center_us_, pwm_max_us_, headlight_on_threshold_us_);
+  const bool frame_fresh = have_frame_ && std::chrono::duration<double>(
+    std::chrono::steady_clock::now() - last_frame_time_).count() <= frame_timeout_sec_;
+  const bool remote_enabled = IsRemoteEnabled(
+    channels[static_cast<std::size_t>(enable_channel_ - 1)], enable_high_threshold_);
+  if (!frame_fresh || !remote_enabled) {
+    headlight_gate_.Seed(headlight_candidate);
+    return;
+  }
+  const bool headlight_edge = headlight_gate_.Update(
+    headlight_candidate, static_cast<std::size_t>(headlight_debounce_frames_));
+  if (headlight_edge) {
+    headlight_position_ = headlight_gate_.Position();
+    std_msgs::msg::Bool msg;
+    msg.data = headlight_position_;
+    headlight_pub_->publish(msg);
+  }
+
   if (action == PostureAction::ConflictingPresses) {
     RCLCPP_WARN(get_logger(), "Both ELRS posture buttons pressed together; ignoring action");
   } else if (action == PostureAction::StandUp) {
@@ -311,6 +343,9 @@ void CrsfReceiverNode::TimerCallback()
     IsRemoteEnabled(enable_raw, enable_high_threshold_);
   if (!elrs_enabled) {
     ResetActionButtons();
+    headlight_gate_.Seed(IsHeadlightOn(
+      channels_[static_cast<std::size_t>(headlight_channel_ - 1)], channel_min_, channel_center_,
+      channel_max_, pwm_min_us_, pwm_center_us_, pwm_max_us_, headlight_on_threshold_us_));
     enabled_logged_ = false;
     PublishStop();
     return;

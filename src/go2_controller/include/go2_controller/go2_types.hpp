@@ -22,4 +22,7 @@ constexpr int32_t SPORT_API_HEART = 1036;
 constexpr int32_t SPORT_API_FREEWALK = 2045;
 constexpr int32_t SPORT_API_SWITCHAVOIDMODE = 2058;
 
+constexpr int32_t VUI_API_SET_BRIGHTNESS = 1005;
+constexpr int32_t VUI_API_GET_BRIGHTNESS = 1006;
+
 }

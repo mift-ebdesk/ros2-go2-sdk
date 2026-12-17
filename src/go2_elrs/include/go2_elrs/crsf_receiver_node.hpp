@@ -6,6 +6,7 @@
 #include <geometry_msgs/msg/twist.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <std_msgs/msg/empty.hpp>
+#include <std_msgs/msg/bool.hpp>
 
 #include <array>
 #include <chrono>
@@ -44,6 +45,8 @@ private:
   int enable_channel_{5};
   int stand_up_channel_{7};
   int stand_down_channel_{8};
+  int headlight_channel_{9};
+  int headlight_on_threshold_us_{1500};
   int channel_min_{172};
   int channel_center_{992};
   int channel_max_{1811};
@@ -51,6 +54,7 @@ private:
   int action_pressed_threshold_{400};
   int action_released_threshold_{1500};
   int action_debounce_frames_{3};
+  int headlight_debounce_frames_{3};
   int pot_min_{172};
   int pot_max_{1811};
   int yaw_pot_min_{172};
@@ -77,10 +81,13 @@ private:
   bool stop_sent_{true};
   bool enabled_logged_{false};
   PostureActionGate posture_action_gate_;
+  DebouncedPosition headlight_gate_;
+  bool headlight_position_{false};
 
   rclcpp::Publisher<geometry_msgs::msg::Twist>::SharedPtr cmd_pub_;
   rclcpp::Publisher<std_msgs::msg::Empty>::SharedPtr stand_up_pub_;
   rclcpp::Publisher<std_msgs::msg::Empty>::SharedPtr stand_down_pub_;
+  rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr headlight_pub_;
   rclcpp::TimerBase::SharedPtr timer_;
 };
 

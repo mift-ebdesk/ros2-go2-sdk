@@ -15,6 +15,8 @@
     enable_channel: 5
     stand_up_channel: 7
     stand_down_channel: 8
+    headlight_channel: 9
+    headlight_on_threshold_us: 1500
 
     channel_min: 172
     channel_center: 992
@@ -31,6 +33,7 @@
     action_pressed_threshold: 400
     action_released_threshold: 1500
     action_debounce_frames: 3
+    headlight_debounce_frames: 3
     deadband: 0.05
 
     minimum_translation_speed: 0.0
