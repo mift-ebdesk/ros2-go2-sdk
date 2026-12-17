@@ -11,11 +11,11 @@
   <depend>nav_msgs</depend>
   <depend>sensor_msgs</depend>
   <depend>geometry_msgs</depend>
+  <depend>std_msgs</depend>
   <depend>tf2</depend>
   <depend>tf2_ros</depend>
   <depend>unitree_go</depend>
   <depend>unitree_api</depend>
-  <depend>std_msgs</depend>
   <build_depend>libopencv-dev</build_depend>
   <exec_depend>libopencv-dev</exec_depend>
   <build_depend>nlohmann-json3-dev</build_depend>

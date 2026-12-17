@@ -8,6 +8,7 @@ endif()
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(geometry_msgs REQUIRED)
+find_package(std_msgs REQUIRED)
 
 add_library(crsf_decoder src/crsf_decoder.cpp)
 target_include_directories(crsf_decoder PUBLIC
@@ -23,7 +24,7 @@ target_include_directories(crsf_receiver_node PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include>
 )
-ament_target_dependencies(crsf_receiver_node rclcpp geometry_msgs)
+ament_target_dependencies(crsf_receiver_node rclcpp geometry_msgs std_msgs)
 target_link_libraries(crsf_receiver_node crsf_decoder)
 
 install(TARGETS crsf_decoder crsf_receiver_node

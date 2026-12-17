@@ -34,10 +34,15 @@ CrsfReceiverNode::CrsfReceiverNode()
   translation_speed_channel_ = get_parameter("translation_speed_channel").as_int();
   yaw_speed_channel_ = get_parameter("yaw_speed_channel").as_int();
   enable_channel_ = get_parameter("enable_channel").as_int();
+  stand_up_channel_ = get_parameter("stand_up_channel").as_int();
+  stand_down_channel_ = get_parameter("stand_down_channel").as_int();
   channel_min_ = get_parameter("channel_min").as_int();
   channel_center_ = get_parameter("channel_center").as_int();
   channel_max_ = get_parameter("channel_max").as_int();
   enable_high_threshold_ = get_parameter("enable_high_threshold").as_int();
+  action_pressed_threshold_ = get_parameter("action_pressed_threshold").as_int();
+  action_released_threshold_ = get_parameter("action_released_threshold").as_int();
+  action_debounce_frames_ = get_parameter("action_debounce_frames").as_int();
   pot_min_ = get_parameter("pot_min").as_int();
   pot_max_ = get_parameter("pot_max").as_int();
   yaw_pot_min_ = get_parameter("yaw_pot_min").as_int();
@@ -64,8 +69,19 @@ CrsfReceiverNode::CrsfReceiverNode()
     !std::isfinite(maximum_yaw_speed_) || deadband_ < 0.0 || deadband_ >= 1.0 ||
     !valid_channel(roll_channel_) || !valid_channel(pitch_channel_) || !valid_channel(yaw_channel_) ||
     !valid_channel(translation_speed_channel_) || !valid_channel(yaw_speed_channel_) ||
-    !valid_channel(enable_channel_) || channel_min_ >= channel_center_ ||
+    !valid_channel(enable_channel_) || !valid_channel(stand_up_channel_) ||
+    !valid_channel(stand_down_channel_) || channel_min_ >= channel_center_ ||
     channel_center_ >= channel_max_ || pot_min_ >= pot_max_ || yaw_pot_min_ >= yaw_pot_max_ ||
+    stand_up_channel_ == stand_down_channel_ || stand_up_channel_ == enable_channel_ ||
+    stand_down_channel_ == enable_channel_ || stand_up_channel_ == roll_channel_ ||
+    stand_up_channel_ == pitch_channel_ || stand_up_channel_ == yaw_channel_ ||
+    stand_up_channel_ == translation_speed_channel_ || stand_up_channel_ == yaw_speed_channel_ ||
+    stand_down_channel_ == roll_channel_ || stand_down_channel_ == pitch_channel_ ||
+    stand_down_channel_ == yaw_channel_ || stand_down_channel_ == translation_speed_channel_ ||
+    stand_down_channel_ == yaw_speed_channel_ || action_released_threshold_ < 0 ||
+    action_pressed_threshold_ < 0 ||
+    action_pressed_threshold_ > 2047 || action_released_threshold_ >= action_pressed_threshold_ ||
+    action_debounce_frames_ < 1 || action_debounce_frames_ > 100 ||
     pwm_min_us_ >= pwm_center_us_ || pwm_center_us_ >= pwm_max_us_ || publish_rate_hz_ <= 0.0 ||
     frame_timeout_sec_ <= 0.0 || minimum_translation_speed_ < 0.0 || minimum_yaw_speed_ < 0.0 ||
     maximum_translation_speed_ < minimum_translation_speed_ ||
@@ -75,6 +91,8 @@ CrsfReceiverNode::CrsfReceiverNode()
   }
 
   cmd_pub_ = create_publisher<geometry_msgs::msg::Twist>(output_topic_, 10);
+  stand_up_pub_ = create_publisher<std_msgs::msg::Empty>("/elrs/stand_up", 10);
+  stand_down_pub_ = create_publisher<std_msgs::msg::Empty>("/elrs/stand_down", 10);
   timer_ = create_wall_timer(
     std::chrono::duration<double>(1.0 / publish_rate_hz_),
     std::bind(&CrsfReceiverNode::TimerCallback, this));
@@ -84,9 +102,9 @@ CrsfReceiverNode::CrsfReceiverNode()
     device_.c_str(), baud_rate_, output_topic_.c_str());
   RCLCPP_INFO(
     get_logger(),
-    "CRSF channel map: roll=CH%d pitch=CH%d yaw=CH%d translation-speed=CH%d yaw-speed=CH%d enable=CH%d",
+    "CRSF channel map: roll=CH%d pitch=CH%d yaw=CH%d translation-speed=CH%d yaw-speed=CH%d enable=CH%d stand-up=CH%d stand-down=CH%d",
     roll_channel_, pitch_channel_, yaw_channel_, translation_speed_channel_, yaw_speed_channel_,
-    enable_channel_);
+    enable_channel_, stand_up_channel_, stand_down_channel_);
 }
 
 CrsfReceiverNode::~CrsfReceiverNode()
@@ -107,6 +125,8 @@ void CrsfReceiverNode::DeclareParameters()
   declare_parameter("translation_speed_channel", 6);
   declare_parameter("yaw_speed_channel", 4);
   declare_parameter("enable_channel", 5);
+  declare_parameter("stand_up_channel", 7);
+  declare_parameter("stand_down_channel", 8);
   declare_parameter("channel_min", 172);
   declare_parameter("channel_center", 992);
   declare_parameter("channel_max", 1811);
@@ -118,6 +138,9 @@ void CrsfReceiverNode::DeclareParameters()
   declare_parameter("pwm_center_us", 1500);
   declare_parameter("pwm_max_us", 2012);
   declare_parameter("enable_high_threshold", 1500);
+  declare_parameter("action_pressed_threshold", 1700);
+  declare_parameter("action_released_threshold", 1300);
+  declare_parameter("action_debounce_frames", 3);
   declare_parameter("deadband", 0.05);
   declare_parameter("minimum_translation_speed", 0.0);
   declare_parameter("maximum_translation_speed", 0.8);
@@ -172,6 +195,7 @@ void CrsfReceiverNode::CloseSerial()
     serial_fd_ = -1;
   }
   decoder_.Reset();
+  ResetActionButtons();
 }
 
 void CrsfReceiverNode::ReadSerial()
@@ -184,9 +208,14 @@ void CrsfReceiverNode::ReadSerial()
   const ssize_t count = read(serial_fd_, bytes.data(), bytes.size());
   if (count > 0) {
     decoder_.Feed(bytes.data(), static_cast<std::size_t>(count), [this](const CrsfChannels & frame) {
+      const auto now = std::chrono::steady_clock::now();
+      if (have_frame_ && std::chrono::duration<double>(now - last_frame_time_).count() > frame_timeout_sec_) {
+        ResetActionButtons();
+      }
       channels_ = frame.values;
-      last_frame_time_ = std::chrono::steady_clock::now();
+      last_frame_time_ = now;
       have_frame_ = true;
+      ProcessActionFrame(channels_);
     });
   } else if (count < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) {
     RCLCPP_WARN(get_logger(), "CRSF UART read failed: %s", std::strerror(errno));
@@ -204,6 +233,31 @@ double CrsfReceiverNode::SpeedCap(std::size_t channel, int pot_min, int pot_max,
   return MapSpeedCap(channels_[channel], pot_min, pot_max, minimum, maximum);
 }
 
+void CrsfReceiverNode::ResetActionButtons()
+{
+  posture_action_gate_.Reset();
+}
+
+void CrsfReceiverNode::ProcessActionFrame(const std::array<std::uint16_t, 16> & channels)
+{
+  const auto action = posture_action_gate_.Update(
+    channels[static_cast<std::size_t>(stand_up_channel_ - 1)],
+    channels[static_cast<std::size_t>(stand_down_channel_ - 1)],
+    IsRemoteEnabled(channels[static_cast<std::size_t>(enable_channel_ - 1)], enable_high_threshold_),
+    action_pressed_threshold_, action_released_threshold_,
+    static_cast<std::size_t>(action_debounce_frames_));
+
+  if (action == PostureAction::ConflictingPresses) {
+    RCLCPP_WARN(get_logger(), "Both ELRS posture buttons pressed together; ignoring action");
+  } else if (action == PostureAction::StandUp) {
+    stand_up_pub_->publish(std_msgs::msg::Empty{});
+    RCLCPP_INFO(get_logger(), "ELRS StandUp button press event published");
+  } else if (action == PostureAction::StandDown) {
+    stand_down_pub_->publish(std_msgs::msg::Empty{});
+    RCLCPP_INFO(get_logger(), "ELRS StandDown button press event published");
+  }
+}
+
 void CrsfReceiverNode::PublishStop()
 {
   if (stop_sent_) {
@@ -219,6 +273,7 @@ void CrsfReceiverNode::TimerCallback()
   ReadSerial();
 
   if (!have_frame_) {
+    ResetActionButtons();
     PublishStop();
     return;
   }
@@ -232,6 +287,8 @@ void CrsfReceiverNode::TimerCallback()
   const auto translation_speed_raw = channels_[static_cast<std::size_t>(translation_speed_channel_ - 1)];
   const auto yaw_speed_raw = channels_[static_cast<std::size_t>(yaw_speed_channel_ - 1)];
   const auto enable_raw = channels_[enable_index];
+  const auto stand_up_raw = channels_[static_cast<std::size_t>(stand_up_channel_ - 1)];
+  const auto stand_down_raw = channels_[static_cast<std::size_t>(stand_down_channel_ - 1)];
   const auto pwm = [this](std::uint16_t raw) {
     return static_cast<int>(std::lround(RawToPwmUs(
       raw, channel_min_, channel_center_, channel_max_,
@@ -240,15 +297,17 @@ void CrsfReceiverNode::TimerCallback()
 
   RCLCPP_INFO_THROTTLE(
     get_logger(), *get_clock(), 1000,
-    "CRSF CH%d=%dus CH%d=%dus CH%d=%dus translation-speed CH%d=%dus yaw-speed CH%d=%dus enable CH%d=%dus [%s]",
+    "CRSF CH%d=%dus CH%d=%dus CH%d=%dus translation-speed CH%d=%dus yaw-speed CH%d=%dus enable CH%d=%dus stand-up CH%d=%dus stand-down CH%d=%dus [%s]",
     roll_channel_, pwm(ch1_raw), pitch_channel_, pwm(ch2_raw), yaw_channel_, pwm(ch3_raw),
     translation_speed_channel_, pwm(translation_speed_raw), yaw_speed_channel_, pwm(yaw_speed_raw),
-    enable_channel_, pwm(enable_raw),
+    enable_channel_, pwm(enable_raw), stand_up_channel_, pwm(stand_up_raw),
+    stand_down_channel_, pwm(stand_down_raw),
     IsRemoteEnabled(enable_raw, enable_high_threshold_) ? "ENABLED" : "DISABLED");
 
   const bool elrs_enabled = frame_age <= frame_timeout_sec_ &&
     IsRemoteEnabled(enable_raw, enable_high_threshold_);
   if (!elrs_enabled) {
+    ResetActionButtons();
     enabled_logged_ = false;
     PublishStop();
     return;

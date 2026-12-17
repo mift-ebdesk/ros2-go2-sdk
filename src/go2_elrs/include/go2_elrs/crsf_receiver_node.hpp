@@ -1,9 +1,11 @@
 #pragma once
 
 #include "go2_elrs/crsf_decoder.hpp"
+#include "go2_elrs/channel_mapping.hpp"
 
 #include <geometry_msgs/msg/twist.hpp>
 #include <rclcpp/rclcpp.hpp>
+#include <std_msgs/msg/empty.hpp>
 
 #include <array>
 #include <chrono>
@@ -26,6 +28,8 @@ private:
   void CloseSerial();
   void TimerCallback();
   void PublishStop();
+  void ProcessActionFrame(const std::array<std::uint16_t, 16> & channels);
+  void ResetActionButtons();
   double AxisValue(std::size_t channel, bool inverted) const;
   double SpeedCap(std::size_t channel, int pot_min, int pot_max, double minimum, double maximum) const;
 
@@ -38,10 +42,15 @@ private:
   int translation_speed_channel_{6};
   int yaw_speed_channel_{4};
   int enable_channel_{5};
+  int stand_up_channel_{7};
+  int stand_down_channel_{8};
   int channel_min_{172};
   int channel_center_{992};
   int channel_max_{1811};
   int enable_high_threshold_{1500};
+  int action_pressed_threshold_{1700};
+  int action_released_threshold_{1300};
+  int action_debounce_frames_{3};
   int pot_min_{172};
   int pot_max_{1811};
   int yaw_pot_min_{172};
@@ -67,8 +76,11 @@ private:
   bool have_frame_{false};
   bool stop_sent_{true};
   bool enabled_logged_{false};
+  PostureActionGate posture_action_gate_;
 
   rclcpp::Publisher<geometry_msgs::msg::Twist>::SharedPtr cmd_pub_;
+  rclcpp::Publisher<std_msgs::msg::Empty>::SharedPtr stand_up_pub_;
+  rclcpp::Publisher<std_msgs::msg::Empty>::SharedPtr stand_down_pub_;
   rclcpp::TimerBase::SharedPtr timer_;
 };
 

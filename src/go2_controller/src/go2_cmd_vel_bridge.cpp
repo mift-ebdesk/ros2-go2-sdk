@@ -36,6 +36,17 @@ Go2CmdVelBridge::Go2CmdVelBridge(rclcpp::Node * node)
             JoyCallback(msg);
         });
 
+    elrs_stand_up_sub_ = node_->create_subscription<std_msgs::msg::Empty>(
+        "/elrs/stand_up", 10,
+        [this](const std_msgs::msg::Empty::ConstSharedPtr) {
+            HandleStandUp();
+        });
+    elrs_stand_down_sub_ = node_->create_subscription<std_msgs::msg::Empty>(
+        "/elrs/stand_down", 10,
+        [this](const std_msgs::msg::Empty::ConstSharedPtr) {
+            HandleStandDown();
+        });
+
     RCLCPP_INFO(node_->get_logger(), "Joystick mode: DISABLED (navigation active)");
 }
 
@@ -55,6 +66,75 @@ void Go2CmdVelBridge::JoyCmdCallback(const geometry_msgs::msg::Twist::SharedPtr 
     if (joy_enabled_) {
         joy_mux_pub_->publish(*msg);
     }
+}
+
+bool Go2CmdVelBridge::ConsumeModeCommandCooldown()
+{
+    const auto now = node_->now();
+    if ((now - last_mode_change_time_).seconds() < kModeChangeCooldownSec) {
+        RCLCPP_WARN(node_->get_logger(), "Sport mode command ignored by %.1f-second cooldown",
+            kModeChangeCooldownSec);
+        return false;
+    }
+    last_mode_change_time_ = now;
+    return true;
+}
+
+void Go2CmdVelBridge::HandleStandUp()
+{
+    if (!ConsumeModeCommandCooldown()) {
+        return;
+    }
+
+    unitree_api::msg::Request req;
+    sport_client_.StandUp(req);
+    if (balance_stand_timer_) {
+        balance_stand_timer_->cancel();
+    }
+    balance_stand_timer_ = node_->create_wall_timer(
+        std::chrono::milliseconds(2000),
+        [this]() {
+            unitree_api::msg::Request balance_req;
+            sport_client_.BalanceStand(balance_req);
+            RCLCPP_INFO(node_->get_logger(), "BalanceStand command sent (auto after StandUp)");
+            balance_stand_timer_->cancel();
+        });
+    RCLCPP_INFO(node_->get_logger(), "StandUp command sent");
+}
+
+void Go2CmdVelBridge::HandleStandDown()
+{
+    if (!ConsumeModeCommandCooldown()) {
+        return;
+    }
+
+    if (balance_stand_timer_) {
+        balance_stand_timer_->cancel();
+        balance_stand_timer_.reset();
+    }
+    unitree_api::msg::Request req;
+    sport_client_.StandDown(req);
+    RCLCPP_INFO(node_->get_logger(), "StandDown command sent");
+}
+
+void Go2CmdVelBridge::HandleHello()
+{
+    if (!ConsumeModeCommandCooldown()) {
+        return;
+    }
+    unitree_api::msg::Request req;
+    sport_client_.Hello(req);
+    RCLCPP_INFO(node_->get_logger(), "Hello command sent");
+}
+
+void Go2CmdVelBridge::HandleContent()
+{
+    if (!ConsumeModeCommandCooldown()) {
+        return;
+    }
+    unitree_api::msg::Request req;
+    sport_client_.Content(req);
+    RCLCPP_INFO(node_->get_logger(), "Content command sent");
 }
 
 void Go2CmdVelBridge::JoyCallback(const sensor_msgs::msg::Joy::SharedPtr msg)
@@ -78,40 +158,17 @@ void Go2CmdVelBridge::JoyCallback(const sensor_msgs::msg::Joy::SharedPtr msg)
         }
     }
 
-    auto now = node_->now();
-    bool cooldown_ok = (now - last_mode_change_time_).seconds() >= kModeChangeCooldownSec;
-
-    if (msg->buttons.size() > kButtonStandUp && msg->buttons[kButtonStandUp] == 1 && prev_buttons_[kButtonStandUp] == 0 && cooldown_ok) {
-        unitree_api::msg::Request req;
-        sport_client_.StandUp(req);
-        last_mode_change_time_ = now;
-        balance_stand_timer_ = node_->create_wall_timer(
-            std::chrono::milliseconds(2000),
-            [this]() {
-                unitree_api::msg::Request req;
-                sport_client_.BalanceStand(req);
-                RCLCPP_INFO(node_->get_logger(), "BalanceStand command sent (auto after StandUp)");
-                balance_stand_timer_->cancel();
-            });
-        RCLCPP_INFO(node_->get_logger(), "StandUp command sent");
+    if (msg->buttons.size() > kButtonStandUp && msg->buttons[kButtonStandUp] == 1 && prev_buttons_[kButtonStandUp] == 0) {
+        HandleStandUp();
     }
-    if (msg->buttons.size() > kButtonStandDown && msg->buttons[kButtonStandDown] == 1 && prev_buttons_[kButtonStandDown] == 0 && cooldown_ok) {
-        unitree_api::msg::Request req;
-        sport_client_.StandDown(req);
-        last_mode_change_time_ = now;
-        RCLCPP_INFO(node_->get_logger(), "StandDown command sent");
+    if (msg->buttons.size() > kButtonStandDown && msg->buttons[kButtonStandDown] == 1 && prev_buttons_[kButtonStandDown] == 0) {
+        HandleStandDown();
     }
-    if (msg->buttons.size() > kButtonHello && msg->buttons[kButtonHello] == 1 && prev_buttons_[kButtonHello] == 0 && cooldown_ok) {
-        unitree_api::msg::Request req;
-        sport_client_.Hello(req);
-        last_mode_change_time_ = now;
-        RCLCPP_INFO(node_->get_logger(), "Hello command sent");
+    if (msg->buttons.size() > kButtonHello && msg->buttons[kButtonHello] == 1 && prev_buttons_[kButtonHello] == 0) {
+        HandleHello();
     }
-    if (msg->buttons.size() > kButtonContent && msg->buttons[kButtonContent] == 1 && prev_buttons_[kButtonContent] == 0 && cooldown_ok) {
-        unitree_api::msg::Request req;
-        sport_client_.Content(req);
-        last_mode_change_time_ = now;
-        RCLCPP_INFO(node_->get_logger(), "Content command sent");
+    if (msg->buttons.size() > kButtonContent && msg->buttons[kButtonContent] == 1 && prev_buttons_[kButtonContent] == 0) {
+        HandleContent();
     }
 
     prev_buttons_.assign(msg->buttons.begin(), msg->buttons.end());

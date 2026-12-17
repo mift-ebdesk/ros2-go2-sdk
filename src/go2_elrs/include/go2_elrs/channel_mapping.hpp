@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 
 namespace go2_elrs
 {
@@ -39,6 +40,118 @@ inline bool IsRemoteEnabled(int switch_value, int high_threshold)
 {
   return switch_value >= high_threshold;
 }
+
+class DebouncedMomentaryButton
+{
+public:
+  bool Update(int value, int pressed_threshold, int released_threshold, std::size_t debounce_frames)
+  {
+    const bool candidate_pressed = pressed_ ? value > released_threshold : value >= pressed_threshold;
+    if (candidate_pressed == pressed_) {
+      candidate_frames_ = 0;
+      return false;
+    }
+
+    if (candidate_frames_ == 0 || candidate_pressed != candidate_pressed_) {
+      candidate_pressed_ = candidate_pressed;
+      candidate_frames_ = 1;
+    } else {
+      ++candidate_frames_;
+    }
+
+    if (candidate_frames_ < std::max<std::size_t>(debounce_frames, 1)) {
+      return false;
+    }
+
+    pressed_ = candidate_pressed_;
+    candidate_frames_ = 0;
+    return pressed_;
+  }
+
+  bool IsPressed() const
+  {
+    return pressed_;
+  }
+
+  void Reset()
+  {
+    pressed_ = false;
+    candidate_pressed_ = false;
+    candidate_frames_ = 0;
+  }
+
+private:
+  bool pressed_{false};
+  bool candidate_pressed_{false};
+  std::size_t candidate_frames_{0};
+};
+
+enum class PostureAction
+{
+  None,
+  StandUp,
+  StandDown,
+  ConflictingPresses,
+};
+
+class PostureActionGate
+{
+public:
+  PostureAction Update(
+    int stand_up_value, int stand_down_value, bool enabled,
+    int pressed_threshold, int released_threshold, std::size_t debounce_frames)
+  {
+    if (!enabled) {
+      Reset();
+      return PostureAction::None;
+    }
+
+    const bool stand_up_pressed = stand_up_button_.Update(
+      stand_up_value, pressed_threshold, released_threshold, debounce_frames);
+    const bool stand_down_pressed = stand_down_button_.Update(
+      stand_down_value, pressed_threshold, released_threshold, debounce_frames);
+
+    if (!armed_) {
+      const bool both_released = stand_up_value <= released_threshold &&
+        stand_down_value <= released_threshold && !stand_up_button_.IsPressed() &&
+        !stand_down_button_.IsPressed();
+      release_frames_ = both_released ? release_frames_ + 1 : 0;
+      if (release_frames_ >= std::max<std::size_t>(debounce_frames, 1)) {
+        armed_ = true;
+        release_frames_ = 0;
+      }
+      return PostureAction::None;
+    }
+
+    if (stand_up_pressed && stand_down_pressed) {
+      Reset();
+      return PostureAction::ConflictingPresses;
+    }
+    if (stand_up_pressed) {
+      armed_ = false;
+      return PostureAction::StandUp;
+    }
+    if (stand_down_pressed) {
+      armed_ = false;
+      return PostureAction::StandDown;
+    }
+    return PostureAction::None;
+  }
+
+  void Reset()
+  {
+    armed_ = false;
+    release_frames_ = 0;
+    stand_up_button_.Reset();
+    stand_down_button_.Reset();
+  }
+
+private:
+  bool armed_{false};
+  std::size_t release_frames_{0};
+  DebouncedMomentaryButton stand_up_button_;
+  DebouncedMomentaryButton stand_down_button_;
+};
 
 inline double RawToPwmUs(int value, int raw_minimum, int raw_center, int raw_maximum,
   int pwm_minimum, int pwm_center, int pwm_maximum)

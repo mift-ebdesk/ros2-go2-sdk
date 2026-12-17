@@ -41,7 +41,7 @@ target_include_directories(go2_driver_node PUBLIC
   $<INSTALL_INTERFACE:include>
 )
 ament_target_dependencies(go2_driver_node
-  rclcpp nav_msgs sensor_msgs geometry_msgs tf2 tf2_ros unitree_go unitree_api nlohmann_json
+  rclcpp nav_msgs sensor_msgs geometry_msgs std_msgs tf2 tf2_ros unitree_go unitree_api nlohmann_json
 )
 target_link_libraries(go2_driver_node go2_sport_client)
 

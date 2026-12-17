@@ -131,6 +131,8 @@ buttons[1]  // A → StandDown
 | Enable joystick | Start (button 7) | R2 (button 7) |
 | Disable joystick | Select (button 6) | L2 (button 6) |
 
+The ELRS receiver can also publish one-shot `/elrs/stand_up` and `/elrs/stand_down` events from its configured CH7 and CH8 momentary buttons. This driver subscribes to those events and routes them through the same `Go2SportClient` StandUp/StandDown commands and shared two-second action cooldown used by the joystick. ELRS events are accepted by the receiver only with fresh frames and CH5 high; a stable button release is required before arming or re-arming.
+
 ---
 
 ## Joystick Toggle Behavior

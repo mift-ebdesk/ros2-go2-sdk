@@ -13,6 +13,8 @@
     translation_speed_channel: 6
     yaw_speed_channel: 4
     enable_channel: 5
+    stand_up_channel: 7
+    stand_down_channel: 8
 
     channel_min: 172
     channel_center: 992
@@ -25,6 +27,10 @@
     pwm_center_us: 1500
     pwm_max_us: 2012
     enable_high_threshold: 1500
+    # Momentary-action raw CRSF thresholds; require stable release before arming.
+    action_pressed_threshold: 1700
+    action_released_threshold: 1300
+    action_debounce_frames: 3
     deadband: 0.05
 
     minimum_translation_speed: 0.0
