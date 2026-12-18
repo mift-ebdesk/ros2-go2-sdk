@@ -28,6 +28,7 @@ CRSF channels in the table are one-based. The current defaults are in [`config/c
 | CH6 | Translation-speed cap | Potentiometer maps to configured translation-speed limits |
 | CH7 | StandUp button | Active-low momentary posture event |
 | CH8 | StandDown/sit button | Active-low momentary posture event |
+| CH9 | Headlight switch | Low disables the headlight; high enables it |
 
 Translation speed is capped by the configured limit on the combined planar velocity magnitude. Axis direction, channel endpoints, deadband, and speed limits are configurable; the shipped calibration values are starting points, not a substitute for checking the radio.
 
@@ -46,6 +47,12 @@ The receiver publishes the configured output topic (default `/cmd_vel_elrs`) whi
 - The controller driver must be running to consume these events and publish Unitree sport requests. The receiver-only launch does not start the controller.
 - The controller's five-second posture lockout is a blind guard interval. Requests during it are dropped, not queued; no action-completion acknowledgement is currently used.
 
+### Headlight switch
+
+CH9 controls headlight brightness through the controller's VUI client. The receiver converts CH9's raw CRSF value to calibrated PWM microseconds before comparing it with `headlight_on_threshold_us` (default `1500`). The low position publishes `false` and the high position publishes `true` on `/elrs/headlight_enabled`. CH5 must be high and CRSF frames must be fresh; each position must remain stable for `headlight_debounce_frames` (default `3`) before a state change is published. Repeated frames in the same position do not produce repeated commands. Disabling CH5 or losing fresh frames holds the last headlight state.
+
+The controller maps `false` to `headlight_off_brightness_level` (default `0`) and `true` to `headlight_on_brightness_level` (default `8` on a 0–10 scale). Manual commands use `/headlight/brightness_command` (`std_msgs/msg/Int32`, values 0–10) or `/headlight/enabled_command` (`std_msgs/msg/Bool`). State is reported on `/headlight/brightness` and `/headlight/enabled`. Brightness `0` selects the minimum/default green state; electrical darkness has not been confirmed. No brightness command is sent on controller startup or shutdown.
+
 ## Configuration
 
 | Parameter | Default | Purpose |
@@ -59,6 +66,9 @@ The receiver publishes the configured output topic (default `/cmd_vel_elrs`) whi
 | `action_pressed_threshold` | `400` | Active-low raw button press threshold |
 | `action_released_threshold` | `1500` | Active-low raw button release threshold |
 | `action_debounce_frames` | `3` | Consecutive frames required for button transitions |
+| `headlight_channel` | `9` | One-based CRSF channel for the headlight switch; must not conflict with another configured control channel |
+| `headlight_on_threshold_us` | `1500` | Converted PWM threshold; values at/above this mean high/on |
+| `headlight_debounce_frames` | `3` | Consecutive fresh, CH5-enabled frames required for a CH9 position change |
 
 The active-low thresholds must satisfy `pressed < released`. Monitor the receiver's raw-value diagnostics and adjust these values for the actual transmitter/receiver output before permitting actuation. PWM microseconds and raw CRSF values are different units and must not be used interchangeably.
 
@@ -89,9 +99,9 @@ The channel-mapping tests cover axis/pot mapping, active-low button debounce and
 ## Hardware validation and safety
 
 1. Confirm the selected YAML and executable are the ones actually running on the target.
-2. With the robot secured and no actuation test underway, inspect raw CH5/CH7/CH8 readings and the receiver's `ENABLED`/gate diagnostics. Confirm released and pressed values fall on the intended sides of the thresholds.
+2. With the robot secured and no actuation test underway, inspect raw CH5/CH7/CH8 readings and the receiver's `ENABLED`/gate diagnostics. Confirm released and pressed values fall on the intended sides of the thresholds. Check CH9 PWM conversion against the configured microsecond threshold.
 3. Verify `/elrs/stand_down` and `/elrs/stand_up` event publication and controller subscriptions before checking `/api/sport/request` for API IDs 1005 and 1004.
-4. Check CH5 positions, frame timeout, UART-loss behavior, velocity mux failover, one-shot/re-arm behavior, and the five-second controller lockout before any motion tests.
+4. Check CH5 positions, frame timeout, UART-loss behavior, velocity mux failover, one-shot/re-arm behavior, and the five-second controller lockout before any motion tests. For the headlight, verify low selects level 0, high selects level 8, a manual level 10 command works, and repeated CH9 frames do not repeat VUI requests. Confirm CH5 disable and stale frames hold the lamp state.
 5. Perform actuation tests only with the robot safely restrained and the area clear. Confirm target UART pinout, voltage compatibility (3.3 V signaling), permissions, and carrier/device-tree configuration; never connect 5 V UART signals directly.
 
 This documentation describes the software behavior currently implemented. It does not certify transmitter calibration, UART wiring, Unitree command completion, or robot safety behavior on a specific hardware setup.
