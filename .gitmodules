@@ -4,3 +4,6 @@
 [submodule "src/nav2-filters"]
 	path = src/nav2-filters
 	url = https://github.com/MiftahulSN/nav2-filters.git
+[submodule "src/camera-stream"]
+	path = src/camera-stream
+	url = https://github.com/mift-ebdesk/camera-stream.git
