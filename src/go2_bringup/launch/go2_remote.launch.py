@@ -32,7 +32,7 @@ class Go2NodeFactory:
         return [
             DeclareLaunchArgument('camera', default_value='true'),
             DeclareLaunchArgument('mqtt', default_value='false'),
-            DeclareLaunchArgument('elrs', default_value='false', description='Enable CRSF ELRS receiver input'),
+            DeclareLaunchArgument('elrs', default_value='false', description='Enable CRSF ELRS controller'),
             DeclareLaunchArgument('elrs_device', default_value='/dev/ttyTHS1'),
             DeclareLaunchArgument('platform', default_value='jetson', choices=['jetson', 'pc'],
                                     description='Target platform [jetson || pc]'),
