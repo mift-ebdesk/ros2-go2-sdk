@@ -30,9 +30,9 @@ class Go2NodeFactory:
 
     def create_launch_args(self):
         return [
-            DeclareLaunchArgument('camera', default_value='true'),
-            DeclareLaunchArgument('mqtt', default_value='false'),
-            DeclareLaunchArgument('elrs', default_value='false', description='Enable CRSF ELRS controller'),
+            DeclareLaunchArgument('camera', default_value='false', description='Enable ROS2 camera streaming'),
+            DeclareLaunchArgument('mqtt', default_value='false', description='Enable MQTT remote controller'),
+            DeclareLaunchArgument('elrs', default_value='false', description='Enable ELRS radio controller'),
             DeclareLaunchArgument('elrs_device', default_value='/dev/ttyTHS1'),
             DeclareLaunchArgument('platform', default_value='jetson', choices=['jetson', 'pc'],
                                     description='Target platform [jetson || pc]'),
