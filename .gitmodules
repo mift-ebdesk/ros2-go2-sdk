@@ -4,3 +4,7 @@
 [submodule "src/nav2-filters"]
 	path = src/nav2-filters
 	url = https://github.com/MiftahulSN/nav2-filters.git
+[submodule "src/go2_stream"]
+	path = src/go2_stream
+	url = https://github.com/Robotics-IoT-Pixel-Digital/go2_stream.git
+	branch = main
