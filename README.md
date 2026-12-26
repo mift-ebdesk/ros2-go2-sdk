@@ -147,9 +147,11 @@ The primary bringup launch files share these arguments unless noted otherwise:
 
 | | `jetson` | `pc` |
 |---|---|---|
-| CycloneDDS | `cyclonedds_jetson.xml` | `cyclonedds_pc.xml` |
+| CycloneDDS | `cyclonedds_jetson.xml` (`enP8p1s0` only) | `cyclonedds_pc.xml` |
 | Gstreamer | `gstreamer_jetson.yaml` (nvv4l2decoder HW) | `gstreamer_pc.yaml` (avdec_h264 SW) |
 | RViz | Off | On |
+
+The Jetson config lists only the robot Ethernet interface, so remote teleop never depends on Wi-Fi being up at boot. As a result the Jetson's ROS graph is not reachable from the PC over Wi-Fi; list `wlP1p1s0` and a PC peer in `cyclonedds_jetson.xml` to change that.
 
 **Examples:**
 
@@ -205,9 +207,9 @@ Edit `/etc/default/go2-remote-elrs`, then `sudo systemctl restart go2-remote-elr
 ### How it works
 
 - systemd does not read `.bashrc`, so `systemd/go2_launch.sh` sources `/opt/ros/humble/setup.bash` and the workspace overlay, then `exec`s `ros2 launch -n -a go2_bringup ...` — the launch becomes the service's main PID and every node's output lands in journald.
-- Boot ordering: starts after `network-online.target` plus a best-effort wait until the interface has an IPv4 address, because CycloneDDS binds to explicit interface names and never re-scans. Boot races are tolerated anyway: `crsf_receiver_node` retries opening the UART and `joy_node` waits for the joystick device.
+- Boot ordering: starts after `network-online.target` plus a best-effort wait until `enP8p1s0` has an IPv4 address, because CycloneDDS binds to explicit interface names, never re-scans, and refuses to create a node while a listed interface has no IPv4 address yet. Boot races are tolerated anyway: `crsf_receiver_node` retries opening the UART and `joy_node` waits for the joystick device.
 - Stop path: `KillSignal=SIGINT` + `TimeoutStopSec=20` → `ros2 launch` shuts nodes down gracefully (SIGINT, then SIGTERM after 5 s, SIGKILL after another 5 s).
-- Crashes: `Restart=on-failure` after 3 s, max 5 starts per 2 minutes.
+- Restarts: `Restart=always` after 3 s with no start limit. `ros2 launch` (Humble) exits 0 even when every node has died, so `on-failure` would never restart the service; with `always`, a start that fails at boot (e.g. the interface was not ready yet) is retried until the nodes come up.
 - The launch does not wait for the robot: nodes start idle and CycloneDDS discovers the robot as soon as it is up (it probes `192.168.123.161` every second). While the robot is still booting, the repeating `GetBrightness returned an invalid or stale response` warnings are harmless.
 
 ### Adding another mode

@@ -23,7 +23,7 @@
             -->
             <Interfaces>
                 <NetworkInterface name="enP8p1s0" priority="default" multicast="true" />
-                <NetworkInterface name="wlP1p1s0" priority="default" multicast="true" />
+                <!-- <NetworkInterface name="wlP1p1s0" priority="default" multicast="true" /> -->
             </Interfaces>
             <!-- Enable multicast for better discovery -->
             <AllowMulticast>true</AllowMulticast>
@@ -44,15 +44,15 @@
                 <!-- 
                     IP Client: Laptop Ubuntu (WiFi SSID: Indicator@id)
                  -->
-                <Peer address="10.1.2.33"/>
+                <!-- <Peer address="10.1.2.33"/> -->
                 <!-- 
                     IP Client: Laptop Ubuntu (Ethernet SSID: Indicator@id)
                  -->
-                <Peer address="10.253.128.185"/>
+                <!-- <Peer address="10.253.128.185"/> -->
                 <!-- 
                     IP Client: Laptop Ubuntu (WiFi SSID: test_starlink)
                  -->
-                <Peer address="192.168.1.12"/>
+                <!-- <Peer address="192.168.1.12"/> -->
                 <!-- 
                     Localhost
                  -->

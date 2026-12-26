@@ -6,12 +6,13 @@
 [Unit]
 Description=ROS2 Go2 remote teleop with ELRS (go2_remote.launch.py elrs:=true)
 # CycloneDDS (cyclonedds_jetson.xml) binds to explicit interface names and never
-# re-scans, so only start once networking is up (the wrapper waits for IPv4 too).
+# re-scans: a listed interface without an IPv4 address yet makes every node abort
+# at start. Only start once networking is up (the wrapper waits for IPv4 too).
 After=network-online.target
 Wants=network-online.target
-# Crash loop guard: max 5 starts per 2 minutes (RestartSec=3 between restarts).
-StartLimitIntervalSec=120
-StartLimitBurst=5
+# No start limit: when the network is not ready yet (or a node dies at start),
+# the unit keeps retrying every RestartSec until the nodes come up.
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -22,7 +23,9 @@ Environment=ELRS_DEVICE=/dev/ttyTHS1
 EnvironmentFile=-/etc/default/go2-remote-elrs
 # go2_launch.sh execs ros2 launch, making it the service's main PID.
 ExecStart=/bin/bash @WS_ROOT@/systemd/go2_launch.sh go2_remote.launch.py elrs:=true elrs_device:=$ELRS_DEVICE
-Restart=on-failure
+# ros2 launch (Humble) exits 0 even when every node has died, so "on-failure"
+# would never restart it: restart whenever the launch ends.
+Restart=always
 RestartSec=3
 # SIGINT so ros2 launch performs a graceful node shutdown;
 # SIGTERM (the default) leaves child processes orphaned.
