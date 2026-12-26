@@ -18,11 +18,14 @@ StartLimitIntervalSec=0
 Type=simple
 User=root
 WorkingDirectory=@WS_ROOT@
-# Defaults below; overridden by /etc/default/go2-remote-elrs when present.
-Environment=ELRS_DEVICE=/dev/ttyTHS1
+# Machine-specific network settings come from /etc/default/go2-remote-elrs.
 EnvironmentFile=-/etc/default/go2-remote-elrs
 # go2_launch.sh execs ros2 launch, making it the service's main PID.
-ExecStart=/bin/bash @WS_ROOT@/systemd/go2_launch.sh go2_remote.launch.py elrs:=true elrs_device:=$ELRS_DEVICE
+# The launch file's own default for elrs_device (/dev/ttyTHS1) is used. To use
+# another UART for this service only, add "elrs_device:=/dev/tty..." here as a
+# literal value (not a $VAR: systemd does not expand $VAR inside a word) and
+# re-run install-service.sh.
+ExecStart=/bin/bash @WS_ROOT@/systemd/go2_launch.sh go2_remote.launch.py elrs:=true
 # ros2 launch (Humble) exits 0 even when every node has died, so "on-failure"
 # would never restart it: restart whenever the launch ends.
 Restart=always

@@ -170,7 +170,7 @@ ros2 launch go2_bringup go2_remote.launch.py platform:=pc camera:=false
 
 ## Autostart (systemd)
 
-Run a launch mode automatically when the machine boots. Designed for the Jetson, where `systemd/go2-remote-elrs.service` starts `go2_remote.launch.py elrs:=true elrs_device:=/dev/ttyTHS1` as root.
+Run a launch mode automatically when the machine boots. Designed for the Jetson, where `systemd/go2-remote-elrs.service` starts `go2_remote.launch.py elrs:=true` as root (the launch's own `elrs_device` default, `/dev/ttyTHS1`, applies).
 
 ### Install
 
@@ -200,9 +200,10 @@ Edit `/etc/default/go2-remote-elrs`, then `sudo systemctl restart go2-remote-elr
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `ELRS_DEVICE` | `/dev/ttyTHS1` | CRSF receiver UART (passed as `elrs_device:=`) |
 | `GO2_NET_IFACE` | `enP8p1s0` | Interface the wrapper waits on before launching; must match `cyclonedds_jetson.xml`. Set empty to skip the wait (e.g. on a PC). |
 | `GO2_NET_WAIT_SEC` | `120` | Max seconds to wait for the interface to get an IPv4 address |
+
+The CRSF receiver UART is not a service setting: the launch file's default is used (`elrs_device` = `/dev/ttyTHS1` in `go2_remote.launch.py`). To use another UART for this service only, add `elrs_device:=/dev/tty...` with the literal path to `ExecStart` in `systemd/go2-remote-elrs.service` and re-run `install-service.sh`.
 
 ### How it works
 
