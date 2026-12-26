@@ -1,5 +1,5 @@
 # ROS2 Go2 autostart service.
-# Template rendered by systemd/install.sh: @WS_ROOT@ is replaced with the
+# Template rendered by systemd/install-service.sh: @WS_ROOT@ is replaced with the
 # workspace path. Machine-specific overrides go to /etc/default/go2-remote-elrs
 # (seeded from systemd/go2-remote-elrs.env); never edit the installed unit.
 

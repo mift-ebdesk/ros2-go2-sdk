@@ -175,10 +175,10 @@ Run a launch mode automatically when the machine boots. Designed for the Jetson,
 ```bash
 cd <workspace root>
 colcon build --symlink-install         # workspace must be built first
-sudo ./systemd/install.sh              # installs, enables and starts go2-remote-elrs
+sudo ./systemd/install-service.sh      # installs, enables and starts go2-remote-elrs
 ```
 
-`install.sh` renders `@WS_ROOT@` from the unit template into `/etc/systemd/system/go2-remote-elrs.service`, seeds `/etc/default/go2-remote-elrs` from `systemd/go2-remote-elrs.env` (only when absent, so machine-local edits survive reinstalls), then enables the service at boot. Other service names can be passed as arguments (`sudo ./systemd/install.sh <name>`); `uninstall` removes them.
+`install-service.sh` renders `@WS_ROOT@` from the unit template into `/etc/systemd/system/go2-remote-elrs.service`, seeds `/etc/default/go2-remote-elrs` from `systemd/go2-remote-elrs.env` (only when absent, so machine-local edits survive reinstalls), then enables the service at boot. Other service names can be passed as arguments (`sudo ./systemd/install-service.sh <name>`); `uninstall-service.sh` removes them.
 
 ### Operate
 
@@ -187,8 +187,10 @@ systemctl status go2-remote-elrs       # is it running?
 journalctl -u go2-remote-elrs -f       # live logs (all node output, like the terminal)
 sudo systemctl restart go2-remote-elrs
 sudo systemctl stop go2-remote-elrs    # SIGINT -> graceful node shutdown
-sudo ./systemd/install.sh uninstall    # remove (keeps /etc/default config)
+sudo ./systemd/uninstall-service.sh    # remove (keeps /etc/default config)
 ```
+
+`uninstall-service.sh` disables the service at boot, stops it and removes the unit file; the workspace is not touched. Add `--purge` to delete `/etc/default/go2-remote-elrs` as well.
 
 ### Configure
 
@@ -215,7 +217,7 @@ The launch files overlap (`go2_navigation.launch.py` also runs `go2_driver_node`
 1. Copy `go2-remote-elrs.service` and `go2-remote-elrs.env` to the new names.
 2. Adjust name, description, and `ExecStart` (launch file + arguments).
 3. In **both** units add `Conflicts=<other-mode>.service` and extend `After=` with it, so switching stops the old mode before starting the new one.
-4. `sudo ./systemd/install.sh <name>` — no other changes needed. Keep the unwanted boot mode disabled.
+4. `sudo ./systemd/install-service.sh <name>` — no other changes needed. Keep the unwanted boot mode disabled.
 
 **Safety:** on graceful shutdown (`systemctl stop/restart`, reboot, Ctrl+C), `Go2CmdVelBridge` sends `StopMove` (sport API 1003) when its last `/cmd_vel_out` command requested motion, so the robot stops and stays standing. Disable with the `stop_move_on_shutdown` driver parameter. Not covered: `SIGKILL` (start timeout/OOM), node crashes, power loss, or the Ethernet cable being pulled while moving — those need a robot-side failsafe.
 

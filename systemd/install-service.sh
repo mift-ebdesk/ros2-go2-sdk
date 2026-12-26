@@ -2,9 +2,8 @@
 # Installs the Go2 autostart systemd services for this workspace.
 #
 # Usage:
-#   sudo ./systemd/install.sh [name...]      install + enable at boot + start
-#   sudo ./systemd/install.sh uninstall [name...]
-#                                            disable at boot + remove the unit
+#   sudo ./systemd/install-service.sh [name...]   install + enable at boot + start
+#   ./systemd/install-service.sh -h               show this help
 #
 # Without arguments, defaults to go2-remote-elrs.
 # For each <name>, expects <name>.service (and optional <name>.env) next to
@@ -12,6 +11,11 @@
 #
 # Reinstalling never overwrites /etc/default/<name>, so machine-local
 # configuration survives upgrades.
+#
+# To remove a service: sudo ./systemd/uninstall-service.sh [name...] [--purge]
+#
+# Exit codes: 0 installed | 1 precondition failed or service failed to start
+#             | 2 usage.
 
 set -eo pipefail
 
@@ -19,9 +23,39 @@ SERVICE_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 WS_ROOT="$(cd "${SERVICE_DIR}/.." && pwd)"
 DEFAULT_SERVICE="go2-remote-elrs"
 
+usage() {
+    cat <<'EOF'
+install-service.sh - install a Go2 autostart service (systemd) for this workspace
+
+Usage:
+  sudo ./systemd/install-service.sh [name...]      default name: go2-remote-elrs
+
+Per <name> (expects <name>.service, optional <name>.env, next to this script):
+  1. render @WS_ROOT@ in <name>.service -> /etc/systemd/system/<name>.service
+  2. seed /etc/default/<name> from <name>.env (only when absent)
+  3. systemctl daemon-reload, then enable --now (start at boot, start now)
+
+Uninstall: sudo ./systemd/uninstall-service.sh [name...] [--purge]
+Exit codes: 0 installed | 1 precondition failed or failed to start | 2 usage
+EOF
+}
+
 die() {
     echo "ERROR: $*" >&2
     exit 1
+}
+
+# A name becomes part of file paths and a unit name: keep it to one plain word.
+valid_name() {
+    case "$1" in
+        ''|.*|*[!A-Za-z0-9._-]*) return 1 ;;
+        *) return 0 ;;
+    esac
+}
+
+# Escape the workspace path for use in the sed replacement (& and | are special).
+sed_escape() {
+    printf '%s' "$1" | sed -e 's/[\\|&]/\\&/g'
 }
 
 require_preconditions() {
@@ -40,7 +74,7 @@ install_service() {
 
     [ -f "${unit_src}" ] || die "unit not found: ${unit_src}"
 
-    sed "s|@WS_ROOT@|${WS_ROOT}|g" "${unit_src}" > "${unit_dst}"
+    sed "s|@WS_ROOT@|$(sed_escape "${WS_ROOT}")|g" "${unit_src}" > "${unit_dst}"
     chmod 644 "${unit_dst}"
 
     # Never overwrite machine-local configuration on reinstall.
@@ -68,39 +102,25 @@ install_service() {
     systemctl --no-pager --lines=0 status "${name}" || true
 }
 
-uninstall_service() {
-    local name="$1"
-    local unit_dst="/etc/systemd/system/${name}.service"
-    local env_dst="/etc/default/${name}"
-
-    if systemctl list-unit-files "${name}.service" --no-legend 2>/dev/null | grep -q .; then
-        systemctl disable --now "${name}" || true
-    fi
-    rm -f "${unit_dst}"
-    systemctl daemon-reload
-    echo "Removed ${name} (kept ${env_dst}; delete it manually if unwanted)"
-}
-
-action="install"
+# ---- arguments ---------------------------------------------------------------
 services=()
 for arg in "$@"; do
-    if [ "${arg}" = "uninstall" ]; then
-        action="uninstall"
-    else
-        services+=("${arg}")
+    case "${arg}" in
+        -h|--help) usage; exit 0 ;;
+        -*) echo "ERROR: unknown option: ${arg}" >&2; usage >&2; exit 2 ;;
+        *) services+=("${arg}") ;;
+    esac
+done
+[ "${#services[@]}" -gt 0 ] || services=("${DEFAULT_SERVICE}")
+
+for name in "${services[@]}"; do
+    if ! valid_name "${name}"; then
+        echo "ERROR: invalid service name: ${name} (letters, digits, '.', '_', '-')" >&2
+        exit 2
     fi
 done
-if [ "${#services[@]}" -eq 0 ]; then
-    services=("${DEFAULT_SERVICE}")
-fi
 
-if [ "${action}" = "uninstall" ]; then
-    for name in "${services[@]}"; do
-        uninstall_service "${name}"
-    done
-else
-    require_preconditions
-    for name in "${services[@]}"; do
-        install_service "${name}"
-    done
-fi
+require_preconditions
+for name in "${services[@]}"; do
+    install_service "${name}"
+done
