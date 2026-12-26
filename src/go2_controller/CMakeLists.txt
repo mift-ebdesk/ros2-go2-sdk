@@ -61,6 +61,8 @@ if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_posture_command_guard test/test_posture_command_guard.cpp)
   target_include_directories(test_posture_command_guard PRIVATE include)
+  ament_add_gtest(test_stop_on_shutdown_policy test/test_stop_on_shutdown_policy.cpp)
+  target_include_directories(test_stop_on_shutdown_policy PRIVATE include)
 endif()
 
 install(TARGETS go2_driver_node go2_sport_client go2_gstreamer

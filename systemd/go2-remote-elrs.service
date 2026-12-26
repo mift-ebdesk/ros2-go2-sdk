@@ -1,0 +1,36 @@
+# ROS2 Go2 autostart service.
+# Template rendered by systemd/install.sh: @WS_ROOT@ is replaced with the
+# workspace path. Machine-specific overrides go to /etc/default/go2-remote-elrs
+# (seeded from systemd/go2-remote-elrs.env); never edit the installed unit.
+
+[Unit]
+Description=ROS2 Go2 remote teleop with ELRS (go2_remote.launch.py elrs:=true)
+# CycloneDDS (cyclonedds_jetson.xml) binds to explicit interface names and never
+# re-scans, so only start once networking is up (the wrapper waits for IPv4 too).
+After=network-online.target
+Wants=network-online.target
+# Crash loop guard: max 5 starts per 2 minutes (RestartSec=3 between restarts).
+StartLimitIntervalSec=120
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=@WS_ROOT@
+# Defaults below; overridden by /etc/default/go2-remote-elrs when present.
+Environment=ELRS_DEVICE=/dev/ttyTHS1
+EnvironmentFile=-/etc/default/go2-remote-elrs
+# go2_launch.sh execs ros2 launch, making it the service's main PID.
+ExecStart=/bin/bash @WS_ROOT@/systemd/go2_launch.sh go2_remote.launch.py elrs:=true elrs_device:=$ELRS_DEVICE
+Restart=on-failure
+RestartSec=3
+# SIGINT so ros2 launch performs a graceful node shutdown;
+# SIGTERM (the default) leaves child processes orphaned.
+KillSignal=SIGINT
+# Kill the whole launch tree (every child node), not just the main PID.
+KillMode=control-group
+# ros2 launch escalation: SIGINT -> 5s -> SIGTERM -> 5s -> SIGKILL.
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target

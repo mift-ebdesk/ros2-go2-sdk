@@ -1,5 +1,8 @@
 #include "go2_controller/go2_cmd_vel_bridge.hpp"
 
+#include <chrono>
+#include <thread>
+
 namespace go2_controller
 {
 
@@ -16,7 +19,8 @@ Go2CmdVelBridge::Go2CmdVelBridge(rclcpp::Node * node)
 : node_(node),
   sport_client_(node),
   last_general_action_time_(node->now()),
-  joy_enabled_(false)
+  joy_enabled_(false),
+  stop_move_on_shutdown_(node->declare_parameter<bool>("stop_move_on_shutdown", true))
 {
     cmd_vel_sub_ = node_->create_subscription<geometry_msgs::msg::Twist>(
         "/cmd_vel_out", 10,
@@ -48,7 +52,53 @@ Go2CmdVelBridge::Go2CmdVelBridge(rclcpp::Node * node)
             HandleStandDown();
         });
 
+    if (stop_move_on_shutdown_) {
+        pre_shutdown_handle_ = node_->get_node_base_interface()->get_context()->add_pre_shutdown_callback(
+            [this]() {OnPreShutdown();});
+        has_pre_shutdown_handle_ = true;
+    }
+
     RCLCPP_INFO(node_->get_logger(), "Joystick mode: DISABLED (navigation active)");
+}
+
+Go2CmdVelBridge::~Go2CmdVelBridge()
+{
+    if (has_pre_shutdown_handle_) {
+        node_->get_node_base_interface()->get_context()->remove_pre_shutdown_callback(
+            pre_shutdown_handle_);
+    }
+}
+
+void Go2CmdVelBridge::SendStopMove()
+{
+    unitree_api::msg::Request req;
+    sport_client_.StopMove(req);
+}
+
+void Go2CmdVelBridge::OnPreShutdown()
+{
+    // Runs in rclcpp's signal handling thread: no exceptions, minimal work.
+    // Idempotent: systemd and ros2 launch may both deliver SIGINT.
+    if (stop_move_sent_.exchange(true)) {
+        return;
+    }
+    bool motion_commanded = false;
+    {
+        std::lock_guard<std::mutex> lock(stop_mutex_);
+        motion_commanded = stop_policy_.ConsumeStopRequest();
+    }
+    if (!motion_commanded) {
+        return;
+    }
+    RCLCPP_INFO(node_->get_logger(), "Motion was last commanded; sending StopMove on shutdown");
+    try {
+        for (int attempt = 0; attempt < 3; ++attempt) {
+            SendStopMove();
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
+    } catch (const std::exception & exception) {
+        RCLCPP_ERROR(node_->get_logger(), "StopMove on shutdown failed: %s", exception.what());
+    }
 }
 
 void Go2CmdVelBridge::SendZeroVelocity()
@@ -58,6 +108,10 @@ void Go2CmdVelBridge::SendZeroVelocity()
 
 void Go2CmdVelBridge::CmdVelCallback(const geometry_msgs::msg::Twist::SharedPtr msg)
 {
+    {
+        std::lock_guard<std::mutex> lock(stop_mutex_);
+        stop_policy_.NoteVelocity(msg->linear.x, msg->linear.y, msg->angular.z);
+    }
     unitree_api::msg::Request req;
     sport_client_.Move(req, msg->linear.x, msg->linear.y, msg->angular.z);
 }

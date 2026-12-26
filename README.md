@@ -166,6 +166,61 @@ ros2 launch go2_bringup go2_remote.launch.py platform:=pc camera:=false
 
 ---
 
+## Autostart (systemd)
+
+Run a launch mode automatically when the machine boots. Designed for the Jetson, where `systemd/go2-remote-elrs.service` starts `go2_remote.launch.py elrs:=true elrs_device:=/dev/ttyTHS1` as root.
+
+### Install
+
+```bash
+cd <workspace root>
+colcon build --symlink-install         # workspace must be built first
+sudo ./systemd/install.sh              # installs, enables and starts go2-remote-elrs
+```
+
+`install.sh` renders `@WS_ROOT@` from the unit template into `/etc/systemd/system/go2-remote-elrs.service`, seeds `/etc/default/go2-remote-elrs` from `systemd/go2-remote-elrs.env` (only when absent, so machine-local edits survive reinstalls), then enables the service at boot. Other service names can be passed as arguments (`sudo ./systemd/install.sh <name>`); `uninstall` removes them.
+
+### Operate
+
+```bash
+systemctl status go2-remote-elrs       # is it running?
+journalctl -u go2-remote-elrs -f       # live logs (all node output, like the terminal)
+sudo systemctl restart go2-remote-elrs
+sudo systemctl stop go2-remote-elrs    # SIGINT -> graceful node shutdown
+sudo ./systemd/install.sh uninstall    # remove (keeps /etc/default config)
+```
+
+### Configure
+
+Edit `/etc/default/go2-remote-elrs`, then `sudo systemctl restart go2-remote-elrs`:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `ELRS_DEVICE` | `/dev/ttyTHS1` | CRSF receiver UART (passed as `elrs_device:=`) |
+| `GO2_NET_IFACE` | `enP8p1s0` | Interface the wrapper waits on before launching; must match `cyclonedds_jetson.xml`. Set empty to skip the wait (e.g. on a PC). |
+| `GO2_NET_WAIT_SEC` | `120` | Max seconds to wait for the interface to get an IPv4 address |
+
+### How it works
+
+- systemd does not read `.bashrc`, so `systemd/go2_launch.sh` sources `/opt/ros/humble/setup.bash` and the workspace overlay, then `exec`s `ros2 launch -n -a go2_bringup ...` — the launch becomes the service's main PID and every node's output lands in journald.
+- Boot ordering: starts after `network-online.target` plus a best-effort wait until the interface has an IPv4 address, because CycloneDDS binds to explicit interface names and never re-scans. Boot races are tolerated anyway: `crsf_receiver_node` retries opening the UART and `joy_node` waits for the joystick device.
+- Stop path: `KillSignal=SIGINT` + `TimeoutStopSec=20` → `ros2 launch` shuts nodes down gracefully (SIGINT, then SIGTERM after 5 s, SIGKILL after another 5 s).
+- Crashes: `Restart=on-failure` after 3 s, max 5 starts per 2 minutes.
+- The launch does not wait for the robot: nodes start idle and CycloneDDS discovers the robot as soon as it is up (it probes `192.168.123.161` every second). While the robot is still booting, the repeating `GetBrightness returned an invalid or stale response` warnings are harmless.
+
+### Adding another mode
+
+The launch files overlap (`go2_navigation.launch.py` also runs `go2_driver_node` + `twist_mux`), so services are mutually exclusive modes: at most one may be enabled for boot; start others on demand with `sudo systemctl start <name>` (stops the running mode via `Conflicts=`).
+
+1. Copy `go2-remote-elrs.service` and `go2-remote-elrs.env` to the new names.
+2. Adjust name, description, and `ExecStart` (launch file + arguments).
+3. In **both** units add `Conflicts=<other-mode>.service` and extend `After=` with it, so switching stops the old mode before starting the new one.
+4. `sudo ./systemd/install.sh <name>` — no other changes needed. Keep the unwanted boot mode disabled.
+
+**Safety:** on graceful shutdown (`systemctl stop/restart`, reboot, Ctrl+C), `Go2CmdVelBridge` sends `StopMove` (sport API 1003) when its last `/cmd_vel_out` command requested motion, so the robot stops and stays standing. Disable with the `stop_move_on_shutdown` driver parameter. Not covered: `SIGKILL` (start timeout/OOM), node crashes, power loss, or the Ethernet cable being pulled while moving — those need a robot-side failsafe.
+
+---
+
 ## Packages
 
 ### go2_sdk
@@ -192,7 +247,7 @@ C++ nodes and utilities. OOP class-based design.
 **`go2_driver_node`** — Single composition root containing:
 - `Go2TfBroadcaster` — Subscribes `/utlidar/robot_odom`, broadcasts TF `odom->base_link`
 - `Go2JointState` — Subscribes `/lf/lowstate`, publishes `/joint_states`
-- `Go2CmdVelBridge` — Subscribes `/cmd_vel_out` + `/joy`; mux output is its sole velocity input
+- `Go2CmdVelBridge` — Subscribes `/cmd_vel_out` + `/joy`; mux output is its sole velocity input; sends `StopMove` on graceful shutdown when motion was last commanded (`stop_move_on_shutdown`, default true)
 - `Go2SportClient` — Sport API request builder (Move, StandUp, StandDown, StopMove, etc.)
 
 **`go2_gstreamer`** — Front camera node. Single executable, dual platform:
